@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "app (production build)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/server/dist/index.js"],
+      "port": 3000,
+      "env": {
+        "PORT": "3000",
+        "DB_PATH": "data/dev.db",
+        "ADMIN_PASSWORD": "dev-admin-pass"
+      }
+    }
+  ]
+}

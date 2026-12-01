@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  TASK_KIND_LABELS,
+  TASK_KINDS,
+  TASK_STATUS_LABELS,
+  TASK_STATUSES,
+  todayString,
+  type Task,
+  type TaskKind,
+  type TaskStatus,
+  type WorkLog,
+} from '@sps/shared';
+import { api, dateOrNull, get, numOrNull, useCategories, useTaskTemplates, useUsers } from '../api.ts';
+import { Field, fmtH, Modal } from './ui.tsx';
+
+interface Props {
+  /** 編集するタスク。なければ新規作成 */
+  task?: Task;
+  /** 新規作成時の追加先 */
+  milestoneId?: number;
+  onClose: () => void;
+}
+
+export function TaskDialog({ task, milestoneId, onClose }: Props) {
+  const users = useUsers();
+  const categories = useCategories();
+  const templates = useTaskTemplates();
+
+  const [f, setF] = useState({
+    name: task?.name ?? '',
+    description: task?.description ?? '',
+    kind: (task?.kind ?? 'work') as TaskKind,
+    waiting_for: task?.waiting_for ?? '',
+    category_id: task?.category_id?.toString() ?? '',
+    status: (task?.status ?? 'todo') as TaskStatus,
+    assignee_id: task?.assignee_id?.toString() ?? '',
+    start_date: task?.start_date ?? '',
+    due_date: task?.due_date ?? '',
+    progress: task?.progress?.toString() ?? '0',
+    estimate_h: task?.estimate_h?.toString() ?? '',
+  });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
+
+  const applyTemplate = (id: string) => {
+    const t = templates.data?.find((x) => x.id === Number(id))?.task;
+    if (!t) return;
+    setF((s) => ({
+      ...s,
+      name: t.name,
+      description: t.description,
+      kind: t.kind,
+      category_id: t.category_id?.toString() ?? '',
+      estimate_h: t.estimate_h?.toString() ?? '',
+    }));
+  };
+
+  const body = () => ({
+    name: f.name,
+    description: f.description,
+    kind: f.kind,
+    waiting_for: f.kind === 'wait' ? f.waiting_for : '',
+    category_id: numOrNull(f.category_id),
+    status: f.status,
+    assignee_id: numOrNull(f.assignee_id),
+    start_date: dateOrNull(f.start_date),
+    due_date: dateOrNull(f.due_date),
+    progress: Number(f.progress) || 0,
+    estimate_h: f.kind === 'wait' ? null : numOrNull(f.estimate_h),
+  });
+
+  const save = useMutation({
+    mutationFn: () =>
+      task ? api('PUT', `/tasks/${task.id}`, { ...body(), version: task.version }) : api('POST', `/milestones/${milestoneId}/tasks`, body()),
+    onSuccess: onClose,
+  });
+  const remove = useMutation({ mutationFn: () => api('DELETE', `/tasks/${task!.id}`), onSuccess: onClose });
+
+  const isWait = f.kind === 'wait';
+
+  return (
+    <Modal title={task ? 'タスクを編集' : 'タスクを追加'} onClose={onClose} wide>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+        className="space-y-3"
+      >
+        {!task && (templates.data?.length ?? 0) > 0 && (
+          <Field label="雛形から入力">
+            <select className="input" defaultValue="" onChange={(e) => applyTemplate(e.target.value)}>
+              <option value="">（選択すると下の項目に入ります）</option>
+              {templates.data!.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <Field label="種別">
+            <select className="input" value={f.kind} onChange={set('kind')}>
+              {TASK_KINDS.map((k) => <option key={k} value={k}>{TASK_KIND_LABELS[k]}</option>)}
+            </select>
+          </Field>
+          <Field label="タスク名" className="sm:col-span-3">
+            <input className="input" value={f.name} onChange={set('name')} required autoFocus />
+          </Field>
+        </div>
+
+        {isWait && (
+          <Field label="待ち相手・内容（例: ○○社からの部品納入）">
+            <input className="input" value={f.waiting_for} onChange={set('waiting_for')} />
+          </Field>
+        )}
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="状態">
+            <select className="input" value={f.status} onChange={set('status')}>
+              {TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_LABELS[s]}</option>)}
+            </select>
+          </Field>
+          <Field label={isWait ? '担当者（フォローする人）' : '担当者'}>
+            <select className="input" value={f.assignee_id} onChange={set('assignee_id')}>
+              <option value="">未割当</option>
+              {users.data?.filter((u) => u.active || u.id === task?.assignee_id).map((u) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="業務区分">
+            <select className="input" value={f.category_id} onChange={set('category_id')}>
+              <option value="">なし</option>
+              {categories.data?.filter((c) => c.active || c.id === task?.category_id).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="進捗率(%)">
+            <input className="input" type="number" min={0} max={100} step={5} value={f.status === 'done' ? '100' : f.progress} onChange={set('progress')} disabled={f.status === 'done'} />
+          </Field>
+          <Field label="開始日">
+            <input className="input" type="date" value={f.start_date} onChange={set('start_date')} />
+          </Field>
+          <Field label="期限">
+            <input className="input" type="date" value={f.due_date} onChange={set('due_date')} min={f.start_date || undefined} />
+          </Field>
+          {!isWait && (
+            <Field label="予定工数(h)">
+              <input className="input" type="number" min={0} step={0.5} value={f.estimate_h} onChange={set('estimate_h')} />
+            </Field>
+          )}
+          {task && !isWait && (
+            <Field label="実績工数">
+              <div className="py-1.5 text-sm tabular-nums">{fmtH(task.actual_h)}</div>
+            </Field>
+          )}
+        </div>
+
+        <Field label="説明">
+          <textarea className="input min-h-20" value={f.description} onChange={set('description')} />
+        </Field>
+
+        {task?.updated_by_name && (
+          <p className="text-xs text-slate-500">最終更新: {task.updated_by_name}（{task.updated_at}）</p>
+        )}
+
+        <div className="flex items-center gap-2 pt-1">
+          <button className="btn btn-primary" disabled={save.isPending}>保存</button>
+          <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          {task && (
+            <button
+              type="button"
+              className="btn btn-danger ml-auto"
+              onClick={() => confirm(`タスク「${task.name}」を削除します。実績工数の記録も消えます。よろしいですか？`) && remove.mutate()}
+            >
+              削除
+            </button>
+          )}
+        </div>
+      </form>
+
+      {task && !isWait && <WorkLogSection taskId={task.id} />}
+    </Modal>
+  );
+}
+
+function WorkLogSection({ taskId }: { taskId: number }) {
+  const logs = useQuery({ queryKey: ['worklogs', 'task', taskId], queryFn: () => get<WorkLog[]>(`/worklogs?task_id=${taskId}`) });
+  const [date, setDate] = useState(todayString());
+  const [hours, setHours] = useState('');
+  const [note, setNote] = useState('');
+  const add = useMutation({
+    mutationFn: () => api('PUT', '/worklogs', { task_id: taskId, work_date: date, hours: Number(hours), note }),
+    onSuccess: () => {
+      setHours('');
+      setNote('');
+    },
+  });
+
+  return (
+    <div className="mt-6 border-t border-slate-200 pt-4">
+      <h3 className="mb-2 text-sm font-semibold">実績工数</h3>
+      <form
+        className="mb-3 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add.mutate();
+        }}
+      >
+        <Field label="日付"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+        <Field label="時間(h)"><input className="input w-24" type="number" min={0} max={24} step={0.25} value={hours} onChange={(e) => setHours(e.target.value)} required /></Field>
+        <Field label="メモ" className="min-w-40 flex-1"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <button className="btn" disabled={add.isPending}>自分の実績として記録</button>
+      </form>
+      <p className="mb-2 text-xs text-slate-500">同じ日にもう一度記録すると上書きされます。0h にすると削除されます。</p>
+      {logs.data && logs.data.length > 0 ? (
+        <table className="w-full">
+          <thead><tr><th className="th">日付</th><th className="th">担当</th><th className="th text-right">時間</th><th className="th">メモ</th></tr></thead>
+          <tbody>
+            {logs.data.map((l) => (
+              <tr key={l.id}>
+                <td className="td">{l.work_date}</td>
+                <td className="td">{l.user_name}</td>
+                <td className="td text-right tabular-nums">{fmtH(l.hours)}</td>
+                <td className="td text-slate-600">{l.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-slate-400">まだ記録がありません</p>
+      )}
+    </div>
+  );
+}

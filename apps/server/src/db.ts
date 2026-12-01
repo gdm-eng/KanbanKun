@@ -1,0 +1,188 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export type DB = DatabaseSync;
+
+/**
+ * マイグレーション。PRAGMA user_version に適用済みの番号を持つ。
+ * 追加するときは配列の末尾に足すだけにし、既存の要素は変更しない。
+ */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    login_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    daily_capacity_h REAL NOT NULL DEFAULT 8,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#64748b',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE projects (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    start_date TEXT,
+    end_date TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+
+  CREATE TABLE milestones (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    due_date TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_milestones_project ON milestones(project_id);
+
+  CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY,
+    milestone_id INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'work',
+    waiting_for TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category_id INTEGER REFERENCES categories(id),
+    status TEXT NOT NULL DEFAULT 'todo',
+    assignee_id INTEGER REFERENCES users(id),
+    start_date TEXT,
+    due_date TEXT,
+    progress INTEGER NOT NULL DEFAULT 0,
+    estimate_h REAL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_tasks_milestone ON tasks(milestone_id);
+  CREATE INDEX idx_tasks_assignee ON tasks(assignee_id);
+
+  CREATE TABLE task_dependencies (
+    predecessor_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    successor_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    PRIMARY KEY (predecessor_id, successor_id)
+  );
+
+  CREATE TABLE work_logs (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    work_date TEXT NOT NULL,
+    hours REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    UNIQUE (task_id, user_id, work_date)
+  );
+  CREATE INDEX idx_work_logs_user_date ON work_logs(user_id, work_date);
+
+  CREATE TABLE calendar_overrides (
+    date TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (type IN ('holiday','workday')),
+    name TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE TABLE templates (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('project','task_set','task')),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+
+  CREATE TABLE template_milestones (
+    id INTEGER PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    offset_days INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE template_tasks (
+    id INTEGER PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+    template_milestone_id INTEGER REFERENCES template_milestones(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'work',
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category_id INTEGER REFERENCES categories(id),
+    estimate_h REAL,
+    offset_days INTEGER NOT NULL DEFAULT 0,
+    duration_days INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE template_task_dependencies (
+    predecessor_id INTEGER NOT NULL REFERENCES template_tasks(id) ON DELETE CASCADE,
+    successor_id INTEGER NOT NULL REFERENCES template_tasks(id) ON DELETE CASCADE,
+    PRIMARY KEY (predecessor_id, successor_id)
+  );
+  `,
+];
+
+export function openDb(path: string): DB {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  migrate(db);
+  return db;
+}
+
+function migrate(db: DB) {
+  const current = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  for (let i = current; i < MIGRATIONS.length; i++) {
+    tx(db, () => {
+      db.exec(MIGRATIONS[i]!);
+      db.exec(`PRAGMA user_version = ${i + 1}`);
+    });
+  }
+}
+
+export function tx<T>(db: DB, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** JS の値を SQLite に渡せる形にする（boolean → 0/1） */
+export function toSql(v: unknown): SQLInputValue {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  return v as SQLInputValue;
+}
+
+export function all<T>(db: DB, sql: string, ...params: unknown[]): T[] {
+  return db.prepare(sql).all(...params.map(toSql)) as T[];
+}
+
+export function get<T>(db: DB, sql: string, ...params: unknown[]): T | undefined {
+  return db.prepare(sql).get(...params.map(toSql)) as T | undefined;
+}
+
+export function run(db: DB, sql: string, ...params: unknown[]) {
+  return db.prepare(sql).run(...params.map(toSql));
+}

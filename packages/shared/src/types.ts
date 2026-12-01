@@ -1,0 +1,125 @@
+import type { ProjectStatus, TaskKind, TaskStatus } from './schemas.ts';
+
+export interface User {
+  id: number;
+  login_id: string;
+  name: string;
+  is_admin: boolean;
+  daily_capacity_h: number;
+  active: boolean;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  color: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface Audit {
+  version: number;
+  updated_by: number | null;
+  updated_by_name?: string | null;
+  updated_at: string;
+}
+
+export interface Project extends Audit {
+  id: number;
+  name: string;
+  description: string;
+  start_date: string | null;
+  end_date: string | null;
+  status: ProjectStatus;
+}
+
+export interface ProjectSummary extends Project {
+  progress: number | null;
+  planned_progress: number | null;
+  task_count: number;
+  done_count: number;
+  overdue_count: number;
+  estimate_h: number;
+  actual_h: number;
+}
+
+export interface Milestone extends Audit {
+  id: number;
+  project_id: number;
+  name: string;
+  due_date: string | null;
+  sort_order: number;
+}
+
+export interface Task extends Audit {
+  id: number;
+  milestone_id: number;
+  kind: TaskKind;
+  waiting_for: string;
+  name: string;
+  description: string;
+  category_id: number | null;
+  status: TaskStatus;
+  assignee_id: number | null;
+  start_date: string | null;
+  due_date: string | null;
+  progress: number;
+  estimate_h: number | null;
+  sort_order: number;
+  actual_h: number;
+}
+
+/** 一覧・カンバン用（プロジェクト名などを含む） */
+export interface TaskRow extends Task {
+  project_id: number;
+  project_name: string;
+  milestone_name: string;
+  assignee_name: string | null;
+  category_name: string | null;
+  category_color: string | null;
+}
+
+export interface MilestoneWithTasks extends Milestone {
+  progress: number | null;
+  tasks: Task[];
+}
+
+export interface ProjectDetail extends Project {
+  progress: number | null;
+  milestones: MilestoneWithTasks[];
+}
+
+export interface WorkLog {
+  id: number;
+  task_id: number;
+  user_id: number;
+  user_name?: string;
+  task_name?: string;
+  project_id?: number;
+  project_name?: string;
+  work_date: string;
+  hours: number;
+  note: string;
+}
+
+export interface Template {
+  id: number;
+  kind: 'project' | 'task_set' | 'task';
+  name: string;
+  description: string;
+  created_by: number | null;
+  /** kind=task の場合の中身 */
+  task?: {
+    name: string;
+    description: string;
+    kind: TaskKind;
+    category_id: number | null;
+    estimate_h: number | null;
+  };
+}
+
+export interface ApiError {
+  error: string;
+  code?: 'conflict' | 'not_found' | 'validation' | 'forbidden';
+  details?: unknown;
+}

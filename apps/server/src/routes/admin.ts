@@ -1,0 +1,101 @@
+import { Hono } from 'hono';
+import { categorySchema, categoryUpdateSchema, userCreateSchema, userUpdateSchema, type Category, type User } from '@sps/shared';
+import { clearAuthCache, hashPassword, toUser, type AuthEnv } from '../auth.ts';
+import { all, get, run, type DB } from '../db.ts';
+import { forbidden, HttpError, notFound, parse } from '../errors.ts';
+import { insert } from '../repo.ts';
+
+type UserRow = Parameters<typeof toUser>[0];
+
+function listUsers(db: DB): User[] {
+  return all<UserRow>(
+    db,
+    'SELECT id, login_id, name, is_admin, daily_capacity_h, active FROM users ORDER BY active DESC, name',
+  ).map(toUser);
+}
+
+function toCategory(r: Category & { active: unknown }): Category {
+  return { ...r, active: !!r.active };
+}
+
+/** ユーザー・業務区分（参照は全員、変更は管理者のみ） */
+export function adminRoutes(db: DB) {
+  const app = new Hono<AuthEnv>();
+
+  const requireAdmin = (u: User) => {
+    if (!u.is_admin) throw forbidden();
+  };
+
+  app.get('/me', (c) => c.json(c.get('user')));
+
+  app.get('/users', (c) => c.json(listUsers(db)));
+
+  app.post('/users', async (c) => {
+    requireAdmin(c.get('user'));
+    const input = parse(userCreateSchema, await c.req.json());
+    if (get(db, 'SELECT 1 FROM users WHERE login_id = ?', input.login_id)) {
+      throw new HttpError(400, { error: `ログインID「${input.login_id}」は使われています`, code: 'validation' });
+    }
+    const id = insert(db, 'users', {
+      login_id: input.login_id,
+      name: input.name,
+      password_hash: hashPassword(input.password),
+      is_admin: input.is_admin,
+      daily_capacity_h: input.daily_capacity_h,
+    });
+    return c.json(listUsers(db).find((u) => u.id === id), 201);
+  });
+
+  app.put('/users/:id', async (c) => {
+    const me = c.get('user');
+    const id = Number(c.req.param('id'));
+    const input = parse(userUpdateSchema, await c.req.json());
+    // 自分のパスワードと名前だけは管理者でなくても変更できる
+    const selfOnly = id === me.id && input.is_admin === undefined && input.active === undefined && input.daily_capacity_h === undefined;
+    if (!selfOnly) requireAdmin(me);
+    if (id === me.id && (input.active === false || input.is_admin === false)) {
+      throw new HttpError(400, { error: '自分自身を無効化・管理者解除することはできません', code: 'validation' });
+    }
+    if (!get(db, 'SELECT 1 FROM users WHERE id = ?', id)) throw notFound('ユーザー');
+
+    const { password, ...rest } = input;
+    const patch: Record<string, unknown> = { ...rest };
+    if (password) patch.password_hash = hashPassword(password);
+    const keys = Object.keys(patch).filter((k) => patch[k] !== undefined);
+    if (keys.length) {
+      run(db, `UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => patch[k]), id);
+    }
+    clearAuthCache();
+    return c.json(listUsers(db).find((u) => u.id === id));
+  });
+
+  app.get('/categories', (c) =>
+    c.json(all<Category & { active: unknown }>(db, 'SELECT * FROM categories ORDER BY sort_order, id').map(toCategory)),
+  );
+
+  app.post('/categories', async (c) => {
+    requireAdmin(c.get('user'));
+    const input = parse(categorySchema, await c.req.json());
+    const id = insert(db, 'categories', input);
+    return c.json(toCategory(get(db, 'SELECT * FROM categories WHERE id = ?', id)!), 201);
+  });
+
+  app.put('/categories/:id', async (c) => {
+    requireAdmin(c.get('user'));
+    const id = Number(c.req.param('id'));
+    const input = parse(categoryUpdateSchema, await c.req.json());
+    if (!get(db, 'SELECT 1 FROM categories WHERE id = ?', id)) throw notFound('業務区分');
+    const keys = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
+    if (keys.length) {
+      run(
+        db,
+        `UPDATE categories SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+        ...keys.map((k) => input[k as keyof typeof input]),
+        id,
+      );
+    }
+    return c.json(toCategory(get(db, 'SELECT * FROM categories WHERE id = ?', id)!));
+  });
+
+  return app;
+}
