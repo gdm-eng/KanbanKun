@@ -26,6 +26,18 @@ const HEADER_H = 48;
 const LEFT_W = 320;
 const DAY_MS = 86_400_000;
 
+/** 実績ヒートマップの色と、時間ごとの濃さ（2h未満 / 4h未満 / 6h未満 / 6h以上） */
+export const HEAT_COLOR = '#059669';
+export const HEAT_LEVELS = [
+  { label: '〜2h', opacity: 0.25 },
+  { label: '〜4h', opacity: 0.45 },
+  { label: '〜6h', opacity: 0.65 },
+  { label: '6h〜', opacity: 0.9 },
+] as const;
+function heatOpacity(hours: number) {
+  return HEAT_LEVELS[hours < 2 ? 0 : hours < 4 ? 1 : hours < 6 ? 2 : 3].opacity;
+}
+
 type Row =
   | { type: 'project'; p: ProjectDetail }
   | { type: 'milestone'; p: ProjectDetail; m: ProjectDetail['milestones'][number] }
@@ -193,6 +205,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
   rows.forEach((r, i) => r.type === 'task' && rowIndex.set(r.t.id, i));
   const allTasks = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks));
   const taskById = new Map(allTasks.map((t) => [t.id, t]));
+  const workDays = projects.flatMap((p) => p.work_days ?? []);
   const deps = projects.flatMap((p) => p.dependencies);
   const violated = new Set(dependencyViolations(allTasks, deps).map((d) => `${d.predecessor_id}-${d.successor_id}`));
 
@@ -374,6 +387,24 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
             {rows.map((r, i) => (
               <line key={i} x1={0} x2={W} y1={(i + 1) * ROW_H} y2={(i + 1) * ROW_H} className={r.type === 'task' ? 'stroke-slate-100' : 'stroke-slate-200'} />
             ))}
+            {/* 実績のヒートマップ（実績を入力した日の列を、時間に応じた濃さで塗る。バーの上下にはみ出して見える） */}
+            {workDays.map((w) => {
+              const i = rowIndex.get(w.task_id);
+              if (i === undefined || !axis.isVisible(w.work_date)) return null;
+              return (
+                <rect
+                  key={`w${w.task_id}-${w.work_date}`}
+                  x={before(w.work_date) * dw}
+                  y={i * ROW_H + 1}
+                  width={dw}
+                  height={ROW_H - 2}
+                  fill={HEAT_COLOR}
+                  fillOpacity={heatOpacity(w.hours)}
+                >
+                  <title>{`実績 ${fmtDate(w.work_date)} ${w.hours}h`}</title>
+                </rect>
+              );
+            })}
             {/* 今日 */}
             <line x1={pointX(today)} x2={pointX(today)} y1={0} y2={H} className="stroke-red-400" strokeDasharray="4 3" />
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectDetail, Task } from '@sps/shared';
 import { get, useCalendar } from '../api.ts';
-import { DependencyWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { DependencyWarnings, GanttChart, HEAT_COLOR, HEAT_LEVELS, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { Loading } from '../components/ui.tsx';
 
@@ -59,6 +59,15 @@ export function GanttLegend() {
       <span><span className="text-amber-500">◆</span> マイルストーン</span>
       <span><span className="mr-1 inline-block h-2.5 w-5 bg-slate-100 align-middle" />休日</span>
       <span><span className="text-red-400">┆</span> 今日</span>
+      <span className="inline-flex items-center gap-0.5">
+        実績
+        {HEAT_LEVELS.map((l) => (
+          <span key={l.label} className="inline-flex items-center gap-0.5 pl-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: HEAT_COLOR, opacity: l.opacity }} />
+            {l.label}
+          </span>
+        ))}
+      </span>
     </p>
   );
 }

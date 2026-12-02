@@ -60,6 +60,25 @@ describe('ダッシュボード', () => {
   });
 });
 
+describe('ガントの実績ヒートマップ', () => {
+  it('実績を入力した日を、タスク×日で全員分合計して返す', async () => {
+    run(db, 'INSERT INTO users (login_id, name, password_hash) VALUES (?, ?, ?)', 'u2', '担当2', hashPassword('pass2'));
+    const [p] = (await call('GET', '/api/gantt')).body;
+    const taskId = p.milestones[0].tasks[0].id;
+    const res = await app.request('/api/worklogs', {
+      method: 'PUT',
+      headers: { Authorization: 'Basic ' + Buffer.from('u2:pass2').toString('base64'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: taskId, work_date: startOfWeek(today), hours: 1.5 }),
+    });
+    expect(res.status).toBe(200);
+    const detail = (await call('GET', `/api/projects/${p.id}`)).body;
+    expect(detail.work_days).toEqual([
+      { task_id: taskId, work_date: addDays(startOfWeek(today), -7), hours: 2 },
+      { task_id: taskId, work_date: startOfWeek(today), hours: 4.5 },
+    ]);
+  });
+});
+
 describe('Excel出力', () => {
   it('タスク一覧を絞り込み条件どおりに出力する', async () => {
     const { wb, disposition } = await xlsx('/api/export/tasks.xlsx?kind=work');

@@ -90,6 +90,14 @@ export interface ProjectDetail extends Project {
   progress: number | null;
   milestones: MilestoneWithTasks[];
   dependencies: { predecessor_id: number; successor_id: number }[];
+  /** 実績が入力された日（タスク×日で、全員分の時間を合計したもの）。ガントのヒートマップ用 */
+  work_days: TaskWorkDay[];
+}
+
+export interface TaskWorkDay {
+  task_id: number;
+  work_date: string;
+  hours: number;
 }
 
 export interface CalendarOverride {

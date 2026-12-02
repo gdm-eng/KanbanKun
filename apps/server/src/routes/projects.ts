@@ -17,6 +17,7 @@ import {
   type Milestone,
   type Project,
   type ProjectDetail,
+  type TaskWorkDay,
   type ProjectSummary,
   type Task,
 } from '@sps/shared';
@@ -87,6 +88,14 @@ export function projectRoutes(db: DB) {
        WHERE m.project_id = ?`,
       p.id,
     );
+    const work_days = all<TaskWorkDay>(
+      db,
+      `SELECT w.task_id, w.work_date, SUM(w.hours) AS hours FROM work_logs w
+       JOIN tasks t ON t.id = w.task_id JOIN milestones m ON m.id = t.milestone_id
+       WHERE m.project_id = ?
+       GROUP BY w.task_id, w.work_date ORDER BY w.task_id, w.work_date`,
+      p.id,
+    );
     const byMs = Map.groupBy(tasks, (t) => t.milestone_id);
     return {
       ...p,
@@ -96,6 +105,7 @@ export function projectRoutes(db: DB) {
         return { ...m, progress: aggregateProgress(ts), tasks: ts };
       }),
       dependencies,
+      work_days,
     };
   };
 
