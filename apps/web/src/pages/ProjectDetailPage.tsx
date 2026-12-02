@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@sps/shared';
 import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
-import { DependencyWarnings, GanttChart, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { DependencyWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { GanttLegend } from './GanttPage.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
@@ -26,6 +26,7 @@ export function ProjectDetailPage() {
     }
   });
   const [zoom, setZoom] = useState<Zoom>('day');
+  const [hideNonWorkdays, setHideNonWorkdays] = useHideNonWorkdays();
   const cal = useCalendar();
   const remove = useMutation({ mutationFn: () => api('DELETE', `/projects/${id}`), onSuccess: () => navigate('/') });
   const changeView = (v: 'list' | 'gantt') => {
@@ -64,13 +65,14 @@ export function ProjectDetailPage() {
           ))}
         </div>
         {view === 'gantt' && <ZoomSwitch zoom={zoom} onChange={setZoom} />}
+        {view === 'gantt' && <HideNonWorkdaysToggle value={hideNonWorkdays} onChange={setHideNonWorkdays} />}
       </div>
 
       {view === 'gantt' ? (
         cal.data && (
           <>
             <GanttLegend />
-            <GanttChart projects={[p]} zoom={zoom} overrides={cal.data} onOpenTask={(t) => setTaskDialog({ task: t })} />
+            <GanttChart projects={[p]} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} onOpenTask={(t) => setTaskDialog({ task: t })} />
             <DependencyWarnings projects={[p]} />
             <button className="btn mt-3" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
           </>

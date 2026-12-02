@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectDetail, Task } from '@sps/shared';
 import { get, useCalendar } from '../api.ts';
-import { DependencyWarnings, GanttChart, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { DependencyWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { Loading } from '../components/ui.tsx';
 
@@ -10,6 +10,7 @@ import { Loading } from '../components/ui.tsx';
 export function GanttPage() {
   const [includeClosed, setIncludeClosed] = useState(false);
   const [zoom, setZoom] = useState<Zoom>('week');
+  const [hideNonWorkdays, setHideNonWorkdays] = useHideNonWorkdays();
   const [projectId, setProjectId] = useState('');
   const q = useQuery({
     queryKey: ['gantt', includeClosed],
@@ -31,13 +32,16 @@ export function GanttPage() {
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={includeClosed} onChange={(e) => setIncludeClosed(e.target.checked)} /> 完了したものも表示
         </label>
-        <div className="ml-auto"><ZoomSwitch zoom={zoom} onChange={setZoom} /></div>
+        <div className="ml-auto flex items-center gap-3">
+          <HideNonWorkdaysToggle value={hideNonWorkdays} onChange={setHideNonWorkdays} />
+          <ZoomSwitch zoom={zoom} onChange={setZoom} />
+        </div>
       </div>
       <GanttLegend />
       <Loading q={q} />
       {q.data && cal.data && (
         <>
-          <GanttChart projects={projects} zoom={zoom} overrides={cal.data} showProjectRows onOpenTask={setEditing} />
+          <GanttChart projects={projects} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows onOpenTask={setEditing} />
           <DependencyWarnings projects={projects} />
         </>
       )}

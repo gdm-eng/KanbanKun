@@ -35,9 +35,54 @@ interface Props {
   projects: ProjectDetail[];
   zoom: Zoom;
   overrides: CalendarOverrides;
+  /** 非稼働日（休日）の列を詰めて表示する */
+  hideNonWorkdays?: boolean;
   /** 全体ガントではプロジェクトの行を出す */
   showProjectRows?: boolean;
   onOpenTask: (t: Task) => void;
+}
+
+/**
+ * 日付と横位置（列）の対応。非稼働日を隠すときは、その日の列をなくして詰める。
+ * 隠さないときは 1日 = 1列。
+ */
+interface Axis {
+  /** 表示する日（列の並び） */
+  cols: string[];
+  /** d より前にある列の数 = d の左端の列位置 */
+  before: (d: string) => number;
+  /** d 以前にある列の数 = d の右端の列位置 */
+  upto: (d: string) => number;
+  /** d を n 列ずらした日。edge は d が隠れた日のとき、どちら側の列を基準にするか */
+  shift: (d: string, n: number, edge: 'start' | 'end') => string;
+  isVisible: (d: string) => boolean;
+}
+
+function buildAxis(days: string[], isVisible: (d: string) => boolean): Axis {
+  const cols = days.filter(isVisible);
+  const beforeMap = new Map<string, number>();
+  let c = 0;
+  for (const d of days) {
+    beforeMap.set(d, c);
+    if (isVisible(d)) c++;
+  }
+  const first = days[0]!;
+  const last = days[days.length - 1]!;
+  const diff = (a: string, b: string) => Math.round((parseDate(b) - parseDate(a)) / DAY_MS);
+  // 表示期間の外（ドラッグで外へ出したとき）は 1日 = 1列 とみなす
+  const before = (d: string) => beforeMap.get(d) ?? (d < first ? -diff(d, first) : cols.length + diff(last, d) - 1);
+  const upto = (d: string) => before(addDays(d, 1));
+  const colDate = (i: number) => {
+    if (cols.length === 0) return addDays(first, i);
+    if (i < 0) return addDays(cols[0]!, i);
+    if (i >= cols.length) return addDays(cols[cols.length - 1]!, i - cols.length + 1);
+    return cols[i]!;
+  };
+  const shift = (d: string, n: number, edge: 'start' | 'end') => {
+    if (n === 0) return d;
+    return colDate((edge === 'start' ? before(d) : upto(d) - 1) + n);
+  };
+  return { cols, before, upto, shift, isVisible };
 }
 
 interface Drag {
@@ -51,7 +96,7 @@ interface Drag {
  * ガントチャート。左に名前の列、右に SVG のタイムライン。
  * バーをドラッグすると日付を移動、右端をドラッグすると期限を変更する。
  */
-export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenTask }: Props) {
+export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false, showProjectRows, onOpenTask }: Props) {
   const users = useUsers();
   const categories = useCategories();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -109,29 +154,35 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
     return { from, days: eachDay(from, to), focus };
   }, [projects, today, zoom]);
 
+  const axis = useMemo(
+    () => buildAxis(days, hideNonWorkdays ? (d) => isWorkday(d, overrides) : () => true),
+    [days, hideNonWorkdays, overrides],
+  );
+  const { cols, before, upto } = axis;
+
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollLeft = Math.max(0, Math.round((parseDate(focus) - parseDate(from)) / DAY_MS) * DAY_WIDTH[zoom] - 7 * DAY_WIDTH[zoom]);
-  }, [focus, from, zoom]);
+    if (el) el.scrollLeft = Math.max(0, (axis.before(focus) - 7) * DAY_WIDTH[zoom]);
+  }, [focus, from, zoom, axis]);
 
-  const fromT = parseDate(from);
-  const idx = (d: string) => Math.round((parseDate(d) - fromT) / DAY_MS);
-  const W = days.length * dw;
+  /** 1点を指す位置（マイルストーン・今日）。隠れた日なら列の境目 */
+  const pointX = (d: string) => before(d) * dw + (axis.isVisible(d) ? dw / 2 : 0);
+  const W = cols.length * dw;
   const H = rows.length * ROW_H;
 
-  // ---- バー位置（ドラッグ中はずらして表示） ----
-  const shiftDays = drag ? Math.round(drag.dx / dw) : 0;
+  // ---- バー位置（ドラッグ中はずらして表示）。ずらす量は列の数（休日を詰めているときは稼働日の数） ----
+  const shiftCols = drag ? Math.round(drag.dx / dw) : 0;
   const taskSpan = (t: Task): { start: string; due: string } | null => {
     let start = t.start_date ?? t.due_date;
     let due = t.due_date ?? t.start_date;
     if (!start || !due) return null;
-    if (drag?.taskId === t.id && shiftDays) {
+    if (drag?.taskId === t.id && shiftCols) {
       if (drag.mode === 'move') {
-        start = addDays(start, shiftDays);
-        due = addDays(due, shiftDays);
+        start = axis.shift(start, shiftCols, 'start');
+        due = axis.shift(due, shiftCols, 'end');
       } else {
-        due = addDays(due, shiftDays);
+        due = axis.shift(due, shiftCols, 'end');
         if (due < start) due = start;
       }
     }
@@ -173,7 +224,7 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
       onOpenTask(t);
       return;
     }
-    if (span && shiftDays) {
+    if (span && shiftCols) {
       // 開始日だけ・期限だけのタスクは、持っている方だけを動かす
       save.mutate({ t, start: t.start_date ? span.start : null, due: t.due_date ? span.due : null });
     }
@@ -183,18 +234,40 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
   const catColor = (id: number | null) => categories.data?.find((c) => c.id === id)?.color;
 
   // ---- 描画 ----
+  // 週の見出しは、休日を詰めて週の幅が狭くなったとき（年末年始など）に重ならないよう間引く
+  let lastWeekLabelX = -Infinity;
   const header = (
     <svg width={W} height={HEADER_H} className="block">
-      {days.map((d, i) => {
-        const first = d.endsWith('-01') || i === 0;
+      {cols.map((d, i) => {
+        const prev = cols[i - 1];
+        const first = !prev || prev.slice(0, 7) !== d.slice(0, 7);
+        let weekStart = prev ? startOfWeek(prev) !== startOfWeek(d) : dayOfWeek(d) === 1;
+        if (weekStart && zoom === 'week') {
+          if (i * dw - lastWeekLabelX < 40) weekStart = false;
+          else lastWeekLabelX = i * dw;
+        }
         return (
           <g key={d}>
             {first && (
               <>
                 <line x1={i * dw} x2={i * dw} y1={0} y2={HEADER_H} className="stroke-slate-300" />
-                <text x={i * dw + 4} y={17} className="fill-slate-700 text-[13px] font-semibold">
-                  {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
-                </text>
+                {zoom === 'month' ? (
+                  // 月の表示は幅が狭いので、年は最初と1月だけ上段に、月は下段に出す
+                  <>
+                    {(!prev || d.slice(5, 7) === '01') && (
+                      <text x={i * dw + 4} y={17} className="fill-slate-700 text-[13px] font-semibold">
+                        {d.slice(0, 4)}年
+                      </text>
+                    )}
+                    <text x={i * dw + 4} y={40} className="fill-slate-500 text-[12px]">
+                      {Number(d.slice(5, 7))}月
+                    </text>
+                  </>
+                ) : (
+                  <text x={i * dw + 4} y={17} className="fill-slate-700 text-[13px] font-semibold">
+                    {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
+                  </text>
+                )}
               </>
             )}
             {zoom === 'day' && (
@@ -207,7 +280,7 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
                 {Number(d.slice(8))}
               </text>
             )}
-            {zoom === 'week' && dayOfWeek(d) === 1 && (
+            {zoom === 'week' && weekStart && (
               <text x={i * dw + 2} y={40} className="fill-slate-500 text-[12px]">
                 {fmtDate(d)}
               </text>
@@ -218,7 +291,6 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
     </svg>
   );
 
-  const todayX = idx(today) * dw;
 
   return (
     <div ref={scroller} className="card relative max-h-[75vh] overflow-auto">
@@ -290,28 +362,28 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
               </marker>
             </defs>
 
-            {/* 休日の網掛けと月の区切り */}
-            {days.map((d, i) =>
-              !isWorkday(d, overrides) ? (
-                <rect key={d} x={i * dw} y={0} width={dw} height={H} className="fill-slate-100" />
-              ) : d.endsWith('-01') ? (
-                <line key={d} x1={i * dw} x2={i * dw} y1={0} y2={H} className="stroke-slate-200" />
-              ) : null,
-            )}
+            {/* 休日の網掛けと月の区切り。休日を詰めているときは、詰めた所（日の表示のみ）にも区切り線を引く */}
+            {cols.map((d, i) => {
+              const prev = cols[i - 1];
+              if (!isWorkday(d, overrides)) return <rect key={d} x={i * dw} y={0} width={dw} height={H} className="fill-slate-100" />;
+              if (prev && prev.slice(0, 7) !== d.slice(0, 7)) return <line key={d} x1={i * dw} x2={i * dw} y1={0} y2={H} className="stroke-slate-200" />;
+              if (zoom === 'day' && prev && addDays(prev, 1) !== d) return <line key={d} x1={i * dw} x2={i * dw} y1={0} y2={H} className="stroke-slate-200" />;
+              return null;
+            })}
             {/* 行の区切り */}
             {rows.map((r, i) => (
               <line key={i} x1={0} x2={W} y1={(i + 1) * ROW_H} y2={(i + 1) * ROW_H} className={r.type === 'task' ? 'stroke-slate-100' : 'stroke-slate-200'} />
             ))}
             {/* 今日 */}
-            <line x1={todayX + dw / 2} x2={todayX + dw / 2} y1={0} y2={H} className="stroke-red-400" strokeDasharray="4 3" />
+            <line x1={pointX(today)} x2={pointX(today)} y1={0} y2={H} className="stroke-red-400" strokeDasharray="4 3" />
 
             {rows.map((r, i) => {
               const y = i * ROW_H;
               if (r.type === 'project') {
                 const { start_date: s, end_date: e } = r.p;
                 if (!s || !e) return null;
-                const x = idx(s) * dw;
-                const w = (idx(e) - idx(s) + 1) * dw;
+                const x = before(s) * dw;
+                const w = Math.max(0, upto(e) - before(s)) * dw;
                 const prog = r.p.progress ?? 0;
                 return (
                   <g key={`p${r.p.id}`}>
@@ -322,7 +394,7 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
               }
               if (r.type === 'milestone') {
                 if (!r.m.due_date) return null;
-                const cx = idx(r.m.due_date) * dw + dw / 2;
+                const cx = pointX(r.m.due_date);
                 const cy = y + ROW_H / 2;
                 return (
                   <g key={`m${r.m.id}`}>
@@ -334,8 +406,8 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
               const t = r.t;
               const span = taskSpan(t);
               if (!span) return null;
-              const x = idx(span.start) * dw;
-              const w = Math.max(4, (idx(span.due) - idx(span.start) + 1) * dw);
+              const x = before(span.start) * dw;
+              const w = Math.max(4, (upto(span.due) - before(span.start)) * dw);
               const isWait = t.kind === 'wait';
               const done = t.status === 'done';
               const overdue = isOverdue(t, today);
@@ -368,7 +440,7 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
                   {t.start_date && t.due_date && (
                     <rect x={x + w - 6} y={y + 6} width={8} height={ROW_H - 12} fill="transparent" className="cursor-ew-resize" onPointerDown={(e) => onPointerDown(e, t, 'resize')} />
                   )}
-                  {dragging && shiftDays !== 0 && (
+                  {dragging && shiftCols !== 0 && (
                     <text x={x + w + 6} y={y + 20} className="fill-blue-700 text-[13px] font-semibold">
                       {fmtDate(span.start)}〜{fmtDate(span.due)}
                     </text>
@@ -387,9 +459,9 @@ export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenT
               const ps = taskSpan(p);
               const ss = taskSpan(s);
               if (!ps || !ss) return null;
-              const x1 = (idx(ps.due) + 1) * dw;
+              const x1 = upto(ps.due) * dw;
               const y1 = pi * ROW_H + ROW_H / 2;
-              const x2 = idx(ss.start) * dw;
+              const x2 = before(ss.start) * dw;
               const y2 = si * ROW_H + ROW_H / 2;
               const bad = violated.has(`${d.predecessor_id}-${d.successor_id}`);
               // 後続が右にあれば「横→縦→横」、重なっていれば行の間を回り込む
@@ -436,6 +508,36 @@ export function DependencyWarnings({ projects }: { projects: ProjectDetail[] }) 
         })}
       </ul>
     </div>
+  );
+}
+
+const HIDE_KEY = 'ganttHideNonWorkdays';
+
+/** 「休日を詰めて表示」の設定。ブラウザに覚えておく */
+export function useHideNonWorkdays() {
+  const [hide, setHide] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const change = (v: boolean) => {
+    setHide(v);
+    try {
+      localStorage.setItem(HIDE_KEY, v ? '1' : '0');
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
+  return [hide, change] as const;
+}
+
+export function HideNonWorkdaysToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-1 text-sm text-slate-600">
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> 休日を詰めて表示
+    </label>
   );
 }
 
