@@ -136,6 +136,18 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (predecessor_id, successor_id)
   );
   `,
+  // カンバンの列内の並び順（プロジェクト横断。小さいほど上）。初期値はこれまでの表示順（期限順）。
+  // 新しいタスクはどの経路で作っても一番下に来るよう、トリガーで割り当てる。
+  `
+  ALTER TABLE tasks ADD COLUMN kanban_rank REAL;
+  UPDATE tasks SET kanban_rank = r.n FROM (
+    SELECT t.id, ROW_NUMBER() OVER (ORDER BY t.due_date IS NULL, t.due_date, m.project_id, m.sort_order, t.sort_order, t.id) AS n
+    FROM tasks t JOIN milestones m ON m.id = t.milestone_id
+  ) r WHERE r.id = tasks.id;
+  CREATE TRIGGER tasks_kanban_rank AFTER INSERT ON tasks WHEN NEW.kanban_rank IS NULL BEGIN
+    UPDATE tasks SET kanban_rank = (SELECT COALESCE(MAX(kanban_rank), 0) + 1 FROM tasks) WHERE id = NEW.id;
+  END;
+  `,
 ];
 
 export function openDb(path: string): DB {

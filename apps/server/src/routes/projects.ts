@@ -3,6 +3,7 @@ import {
   aggregateProgress,
   dependencySchema,
   isOverdue,
+  kanbanMoveSchema,
   wouldCreateCycle,
   type Dependency,
   type TaskDependencyInfo,
@@ -183,6 +184,22 @@ export function projectRoutes(db: DB) {
     return c.json(getTask(id));
   });
 
+  /** カンバンでの移動（列＝状態の変更と、列内の並び順の変更） */
+  app.post('/tasks/:id/kanban-move', async (c) => {
+    const id = Number(c.req.param('id'));
+    const { status, prev_id, next_id, version } = parse(kanbanMoveSchema, await c.req.json());
+    tx(db, () => {
+      const t = getTask(id);
+      if (t.status !== status) {
+        updateVersioned(db, 'tasks', id, version, normalizeTask({ status }), c.get('user').id);
+      }
+      // 並び順は内容の変更ではないので version を進めない（開いている編集画面と衝突させない）
+      const rank = kanbanRankBetween(db, id, prev_id, next_id);
+      if (rank !== undefined) run(db, 'UPDATE tasks SET kanban_rank = ? WHERE id = ?', rank, id);
+    });
+    return c.json(getTask(id));
+  });
+
   app.delete('/tasks/:id', (c) => {
     const r = run(db, 'DELETE FROM tasks WHERE id = ?', Number(c.req.param('id')));
     if (r.changes === 0) throw notFound('タスク');
@@ -241,6 +258,36 @@ export function projectRoutes(db: DB) {
   });
 
   return app;
+}
+
+/**
+ * prev_id と next_id のカードの間に入る kanban_rank を返す。片方だけなら、もう片方は全タスク中の隣の値を使う。
+ * 間隔が詰まりすぎたら全体を 1, 2, 3… に振り直してから計算する。
+ */
+function kanbanRankBetween(db: DB, id: number, prevId: number | null, nextId: number | null, renumbered = false): number | undefined {
+  if (prevId === null && nextId === null) return undefined;
+  const rankOf = (tid: number) => {
+    const r = get<{ kanban_rank: number }>(db, 'SELECT kanban_rank FROM tasks WHERE id = ?', tid);
+    if (!r) throw notFound('移動先の隣のタスク');
+    return r.kanban_rank;
+  };
+  let lo = prevId === null ? undefined : rankOf(prevId);
+  let hi = nextId === null ? undefined : rankOf(nextId);
+  if (hi === undefined) {
+    hi = get<{ r: number | null }>(db, 'SELECT MIN(kanban_rank) AS r FROM tasks WHERE kanban_rank > ? AND id <> ?', lo, id)!.r ?? lo! + 2;
+  }
+  if (lo === undefined) {
+    lo = get<{ r: number | null }>(db, 'SELECT MAX(kanban_rank) AS r FROM tasks WHERE kanban_rank < ? AND id <> ?', hi, id)!.r ?? hi - 2;
+  }
+  if (hi - lo < 1e-6 && !renumbered) {
+    run(
+      db,
+      `UPDATE tasks SET kanban_rank = r.n FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY kanban_rank, id) AS n FROM tasks) r
+       WHERE r.id = tasks.id`,
+    );
+    return kanbanRankBetween(db, id, prevId, nextId, true);
+  }
+  return (lo + hi) / 2;
 }
 
 /** 入力の整合をとる: 完了→進捗100%、待ちタスクは工数を持たない、開始日 ≤ 期限 */

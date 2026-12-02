@@ -118,6 +118,17 @@ export const taskUpdateSchema = z.object({
   version: z.number().int(),
 });
 
+/**
+ * カンバンでの移動。prev_id（すぐ上のカード）と next_id（すぐ下のカード）の間に置く。
+ * どちらも null なら並び順は変えない。version は状態が変わるときだけ照合する。
+ */
+export const kanbanMoveSchema = z.object({
+  status: z.enum(TASK_STATUSES),
+  prev_id: z.number().int().nullable(),
+  next_id: z.number().int().nullable(),
+  version: z.number().int(),
+});
+
 export const workLogUpsertSchema = z.object({
   task_id: z.number().int(),
   work_date: date,

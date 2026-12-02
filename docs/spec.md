@@ -44,7 +44,7 @@
 - `template_milestones`(id, template_id, name, offset_days, sort_order)
 - `template_tasks`(id, template_id, template_milestone_id?, kind, name, description, category_id, estimate_h, offset_days, duration_days, sort_order)
 - `template_task_dependencies`(predecessor_id, successor_id)
-- `tasks`(id, milestone_id, kind[work/wait], waiting_for, name, description, category_id, status[todo/doing/done/hold], assignee_id, start_date, due_date, progress, estimate_h, sort_order, version, updated_by, updated_at)
+- `tasks`(id, milestone_id, kind[work/wait], waiting_for, name, description, category_id, status[todo/doing/done/hold], assignee_id, start_date, due_date, progress, estimate_h, sort_order, kanban_rank, version, updated_by, updated_at)
 - `task_dependencies`(predecessor_id, successor_id)
 - `work_logs`(id, task_id, user_id, work_date, hours, note)
 - `calendar_overrides`(date, type[holiday/workday], name) ※稼働日の判定: 指定があればその種別、なければ土日だけ休み
@@ -55,7 +55,7 @@
 - ユーザー管理画面・業務区分マスタ（管理者だけ）
 - プロジェクト/マイルストーン/タスクのCRUDと一覧（フィルタ: 担当者・状態・期限・業務区分）
 - 単体タスクの雛形（作成・呼び出し）
-- カンバン（状態の列をドラッグで移動。プロジェクトを横断して見られる）
+- カンバン（状態の列をドラッグで移動。列内の上下の並びもドラッグで自由に変えられ、全員で共有する（`tasks.kanban_rank`）。新しいタスクは一番下。プロジェクトを横断して見られる）
 - 実績工数の入力（タスク詳細から追記＋「自分の今週」入力画面）
 - 楽観ロック（version不一致なら409を返し、画面で再読込を促す）
 

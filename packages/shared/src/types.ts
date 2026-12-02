@@ -66,6 +66,8 @@ export interface Task extends Audit {
   progress: number;
   estimate_h: number | null;
   sort_order: number;
+  /** カンバンの列内の並び順（プロジェクト横断。小さいほど上） */
+  kanban_rank: number;
   actual_h: number;
 }
 

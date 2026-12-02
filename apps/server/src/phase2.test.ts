@@ -169,3 +169,57 @@ describe('タスクセット', () => {
     expect((await call('GET', '/api/templates')).body).toHaveLength(1);
   });
 });
+
+describe('カンバンの並び替え', () => {
+  const order = async (status: string) =>
+    ((await call('GET', '/api/tasks')).body as { id: number; status: string; kanban_rank: number }[])
+      .filter((t) => t.status === status)
+      .sort((x, y) => x.kanban_rank - y.kanban_rank)
+      .map((t) => t.id);
+
+  it('新しいタスクは下に追加され、列内の任意の位置へ動かせる', async () => {
+    const { task } = await project();
+    const a = await task('A', '2026-12-07', '2026-12-08');
+    const b = await task('B', '2026-12-07', '2026-12-08');
+    const c = await task('C', '2026-12-07', '2026-12-08');
+    expect(await order('todo')).toEqual([a.id, b.id, c.id]);
+
+    // C を A と B の間へ
+    const r = await call('POST', `/api/tasks/${c.id}/kanban-move`, { status: 'todo', prev_id: a.id, next_id: b.id, version: c.version });
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(c.version); // 並び替えだけでは version は進まない
+    expect(await order('todo')).toEqual([a.id, c.id, b.id]);
+
+    // B を先頭へ
+    await call('POST', `/api/tasks/${b.id}/kanban-move`, { status: 'todo', prev_id: null, next_id: a.id, version: b.version });
+    expect(await order('todo')).toEqual([b.id, a.id, c.id]);
+  });
+
+  it('別の列へ動かすと状態が変わり、古い version なら衝突', async () => {
+    const { task } = await project();
+    const a = await task('A', '2026-12-07', '2026-12-08');
+    const b = await task('B', '2026-12-07', '2026-12-08', { status: 'done' });
+    const r = await call('POST', `/api/tasks/${a.id}/kanban-move`, { status: 'done', prev_id: null, next_id: b.id, version: a.version });
+    expect(r.body.status).toBe('done');
+    expect(r.body.progress).toBe(100);
+    expect(await order('done')).toEqual([a.id, b.id]);
+    const stale = await call('POST', `/api/tasks/${a.id}/kanban-move`, { status: 'todo', prev_id: null, next_id: null, version: a.version });
+    expect(stale.status).toBe(409);
+  });
+
+  it('何度も同じ隙間に入れても並び順が壊れない', async () => {
+    const { task } = await project();
+    const a = await task('A', '2026-12-07', '2026-12-08');
+    const b = await task('B', '2026-12-07', '2026-12-08');
+    let prev = a;
+    for (let i = 0; i < 40; i++) {
+      const x = await task(`X${i}`, '2026-12-07', '2026-12-08');
+      await call('POST', `/api/tasks/${x.id}/kanban-move`, { status: 'todo', prev_id: prev.id, next_id: b.id, version: x.version });
+      prev = x;
+    }
+    const ids = await order('todo');
+    expect(ids[0]).toBe(a.id);
+    expect(ids.at(-1)).toBe(b.id);
+    expect(ids[ids.length - 2]).toBe(prev.id);
+  });
+});
