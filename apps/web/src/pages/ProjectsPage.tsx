@@ -8,30 +8,37 @@ import {
   type Project,
   type ProjectStatus,
   type ProjectSummary,
+  type DashboardData,
   type TemplateSummary,
 } from '@sps/shared';
 import { api, dateOrNull, get } from '../api.ts';
 import { Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
+import { ExportDialog } from '../components/ExportDialog.tsx';
+import { CategoryHours, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
 
 export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: () => get<DashboardData>('/dashboard') });
   const [showClosed, setShowClosed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [fromTemplate, setFromTemplate] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const rows = projects.data?.filter((p) => showClosed || p.status !== 'closed') ?? [];
 
   return (
     <div>
       <div className="mb-3 flex items-center gap-3">
-        <h1 className="text-lg font-bold">プロジェクト</h1>
+        <h1 className="text-lg font-bold">ダッシュボード</h1>
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 完了したものも表示
         </label>
-        <button className="btn ml-auto" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
+        <button className="btn ml-auto" onClick={() => setExporting(true)}>Excel出力</button>
+        <button className="btn" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
         <button className="btn btn-primary" onClick={() => setCreating(true)}>＋ プロジェクト</button>
       </div>
       <Loading q={projects} />
+      {projects.data && dashboard.data && <KpiTiles projects={projects.data} data={dashboard.data} />}
       {projects.data && (
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[900px]">
@@ -41,6 +48,7 @@ export function ProjectsPage() {
                 <th className="th">状態</th>
                 <th className="th">期間</th>
                 <th className="th">進捗（線＝予定）</th>
+                <th className="th">予定との差</th>
                 <th className="th text-right">完了/タスク</th>
                 <th className="th text-right">期限超過</th>
                 <th className="th text-right">予定工数</th>
@@ -54,6 +62,7 @@ export function ProjectsPage() {
                   <td className="td">{PROJECT_STATUS_LABELS[p.status]}</td>
                   <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.start_date)} 〜 {fmtDate(p.end_date)}</td>
                   <td className="td"><ProgressBar value={p.progress} planned={p.planned_progress} /></td>
+                  <td className="td"><ScheduleDiff p={p} /></td>
                   <td className="td text-right tabular-nums">{p.done_count}/{p.task_count}</td>
                   <td className={`td text-right tabular-nums ${p.overdue_count ? 'font-semibold text-red-600' : 'text-slate-400'}`}>{p.overdue_count}</td>
                   <td className="td text-right tabular-nums">{fmtH(p.estimate_h)}</td>
@@ -61,14 +70,24 @@ export function ProjectsPage() {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td className="td text-center text-slate-400" colSpan={8}>プロジェクトがありません。「＋ プロジェクト」から作成してください。</td></tr>
+                <tr><td className="td text-center text-slate-400" colSpan={9}>プロジェクトがありません。「＋ プロジェクト」から作成してください。</td></tr>
               )}
             </tbody>
           </table>
         </div>
       )}
+      {dashboard.data && (
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <CategoryHours data={dashboard.data} />
+          <div className="space-y-4">
+            <UpcomingMilestones data={dashboard.data} />
+            <OverdueTasks data={dashboard.data} />
+          </div>
+        </div>
+      )}
       {creating && <ProjectDialog onClose={() => setCreating(false)} />}
       {fromTemplate && <FromTemplateDialog onClose={() => setFromTemplate(false)} />}
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </div>
   );
 }

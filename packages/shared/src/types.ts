@@ -165,6 +165,28 @@ export interface TemplateDetail {
   dependencies: { from: string; to: string }[];
 }
 
+export interface DashboardData {
+  categories: {
+    category_id: number | null;
+    name: string | null;
+    color: string | null;
+    task_count: number;
+    estimate_h: number;
+    actual_h: number;
+  }[];
+  upcoming_milestones: {
+    id: number;
+    name: string;
+    due_date: string;
+    project_id: number;
+    project_name: string;
+    open_tasks: number;
+  }[];
+  overdue_tasks: TaskRow[];
+  /** 今週（月〜日）の実績工数の合計 */
+  week_actual_h: number;
+}
+
 export interface ApiError {
   error: string;
   code?: 'conflict' | 'not_found' | 'validation' | 'forbidden';

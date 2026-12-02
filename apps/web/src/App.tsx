@@ -10,6 +10,7 @@ import { UsersPage } from './pages/admin/UsersPage.tsx';
 import { CategoriesPage } from './pages/admin/CategoriesPage.tsx';
 import { AccountPage } from './pages/AccountPage.tsx';
 import { GanttPage } from './pages/GanttPage.tsx';
+import { WorkloadPage } from './pages/WorkloadPage.tsx';
 import { CalendarPage } from './pages/admin/CalendarPage.tsx';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -22,10 +23,11 @@ export function App() {
       <header className="bg-slate-800">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-1 px-4 py-2">
           <span className="mr-4 font-bold text-white">進捗管理</span>
-          <NavLink to="/" end className={navClass}>プロジェクト</NavLink>
+          <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
           <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>
           <NavLink to="/gantt" className={navClass}>ガント</NavLink>
           <NavLink to="/kanban" className={navClass}>カンバン</NavLink>
+          <NavLink to="/workload" className={navClass}>負荷</NavLink>
           <NavLink to="/my-week" className={navClass}>実績入力</NavLink>
           <NavLink to="/templates" className={navClass}>テンプレート</NavLink>
           {me.data?.is_admin && (
@@ -47,6 +49,7 @@ export function App() {
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/gantt" element={<GanttPage />} />
           <Route path="/kanban" element={<KanbanPage />} />
+          <Route path="/workload" element={<WorkloadPage />} />
           <Route path="/my-week" element={<MyWeekPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/admin/users" element={<UsersPage />} />

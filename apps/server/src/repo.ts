@@ -1,4 +1,4 @@
-import { todayString, type CalendarOverrides, type OverrideType } from '@sps/shared';
+import { todayString, type CalendarOverrides, type OverrideType, type TaskRow } from '@sps/shared';
 import { all, get, run, toSql, type DB } from './db.ts';
 import { conflict, notFound } from './errors.ts';
 
@@ -55,6 +55,52 @@ export const TASK_SELECT = `
   FROM tasks t
   LEFT JOIN users uu ON uu.id = t.updated_by
 `;
+
+/**
+ * タスク一覧（プロジェクト横断）。一覧画面と Excel 出力で共通。クエリ:
+ * project_id, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
+ * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）
+ */
+export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskRow[] {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (q.project_id) {
+    where.push('m.project_id = ?');
+    params.push(Number(q.project_id));
+  } else if (q.include_closed !== '1') {
+    where.push("p.status <> 'closed'");
+  }
+  if (q.assignee_id === 'none') where.push('t.assignee_id IS NULL');
+  else if (q.assignee_id) {
+    where.push('t.assignee_id = ?');
+    params.push(Number(q.assignee_id));
+  }
+  if (q.category_id === 'none') where.push('t.category_id IS NULL');
+  else if (q.category_id) {
+    where.push('t.category_id = ?');
+    params.push(Number(q.category_id));
+  }
+  if (q.status) {
+    const sts = q.status.split(',').filter(Boolean);
+    where.push(`t.status IN (${sts.map(() => '?').join(',')})`);
+    params.push(...sts);
+  }
+  if (q.kind) {
+    where.push('t.kind = ?');
+    params.push(q.kind);
+  }
+  if (q.due_to) {
+    where.push('t.due_date IS NOT NULL AND t.due_date <= ?');
+    params.push(q.due_to);
+  }
+  if (q.q) {
+    where.push("t.name LIKE ? ESCAPE '\\'");
+    params.push(`%${q.q.replace(/[\\%_]/g, (s) => '\\' + s)}%`);
+  }
+  const sql = `${TASK_ROW_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY t.due_date IS NULL, t.due_date, p.id, m.sort_order, t.sort_order, t.id`;
+  return all<TaskRow>(db, sql, ...params);
+}
 
 export const TASK_ROW_SELECT = `
   SELECT t.*,

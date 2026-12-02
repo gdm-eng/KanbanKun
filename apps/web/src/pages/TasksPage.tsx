@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { isOverdue, todayString, type TaskRow } from '@sps/shared';
 import { get } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
+import { exportUrl } from '../components/ExportDialog.tsx';
 import { TaskFilterBar, useTaskFilters } from '../components/TaskFilters.tsx';
 import { CategoryChip, fmtDate, fmtH, Loading, StatusBadge, WaitBadge } from '../components/ui.tsx';
 
@@ -19,7 +20,12 @@ export function TasksPage() {
 
   return (
     <div>
-      <h1 className="mb-3 text-lg font-bold">タスク一覧</h1>
+      <div className="mb-3 flex items-center">
+        <h1 className="text-lg font-bold">タスク一覧</h1>
+        <a className="btn ml-auto" href={exportUrl('tasks.xlsx', new URLSearchParams(query))} download>
+          Excel出力（この条件で）
+        </a>
+      </div>
       <TaskFilterBar />
       <Loading q={tasks} />
       {tasks.data && (

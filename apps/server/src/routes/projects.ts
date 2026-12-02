@@ -18,12 +18,11 @@ import {
   type ProjectDetail,
   type ProjectSummary,
   type Task,
-  type TaskRow,
 } from '@sps/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, tx, type DB } from '../db.ts';
 import { HttpError, notFound, parse } from '../errors.ts';
-import { calendarOverrides, insert, TASK_ROW_SELECT, TASK_SELECT, today, updateVersioned } from '../repo.ts';
+import { calendarOverrides, insert, queryTasks, TASK_SELECT, today, updateVersioned } from '../repo.ts';
 
 const PROJECT_SELECT = `SELECT p.*, uu.name AS updated_by_name FROM projects p LEFT JOIN users uu ON uu.id = p.updated_by`;
 const MILESTONE_SELECT = `SELECT m.*, uu.name AS updated_by_name FROM milestones m LEFT JOIN users uu ON uu.id = m.updated_by`;
@@ -161,47 +160,7 @@ export function projectRoutes(db: DB) {
    * project_id, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
    * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）
    */
-  app.get('/tasks', (c) => {
-    const q = c.req.query();
-    const where: string[] = [];
-    const params: unknown[] = [];
-    if (q.project_id) {
-      where.push('m.project_id = ?');
-      params.push(Number(q.project_id));
-    } else if (q.include_closed !== '1') {
-      where.push("p.status <> 'closed'");
-    }
-    if (q.assignee_id === 'none') where.push('t.assignee_id IS NULL');
-    else if (q.assignee_id) {
-      where.push('t.assignee_id = ?');
-      params.push(Number(q.assignee_id));
-    }
-    if (q.category_id === 'none') where.push('t.category_id IS NULL');
-    else if (q.category_id) {
-      where.push('t.category_id = ?');
-      params.push(Number(q.category_id));
-    }
-    if (q.status) {
-      const sts = q.status.split(',').filter(Boolean);
-      where.push(`t.status IN (${sts.map(() => '?').join(',')})`);
-      params.push(...sts);
-    }
-    if (q.kind) {
-      where.push('t.kind = ?');
-      params.push(q.kind);
-    }
-    if (q.due_to) {
-      where.push('t.due_date IS NOT NULL AND t.due_date <= ?');
-      params.push(q.due_to);
-    }
-    if (q.q) {
-      where.push("t.name LIKE ? ESCAPE '\\'");
-      params.push(`%${q.q.replace(/[\\%_]/g, (s) => '\\' + s)}%`);
-    }
-    const sql = `${TASK_ROW_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-      ORDER BY t.due_date IS NULL, t.due_date, p.id, m.sort_order, t.sort_order, t.id`;
-    return c.json(all<TaskRow>(db, sql, ...params));
-  });
+  app.get('/tasks', (c) => c.json(queryTasks(db, c.req.query())));
 
   app.post('/milestones/:id/tasks', async (c) => {
     const milestoneId = Number(c.req.param('id'));
