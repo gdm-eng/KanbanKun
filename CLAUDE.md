@@ -17,6 +17,7 @@ npx vitest run -t "循環"                                # テスト名で絞�
 npm run typecheck    # shared・server・web の tsc（すべて noEmit）
 npm run build        # vite build（apps/web/dist）→ tsup（apps/server/dist/index.js）
 npm start            # node apps/server/dist/index.js（API とビルド済み画面を同じポートで配信）
+npm run pack         # build してから release/ に本番用 zip（dist＋exceljs の node_modules 同梱）を作る。本番サーバーでは npm install できない
 node apps/server/dist/index.js user <ログインID> <名前> <パスワード> [--admin]   # ユーザー作成
 node apps/server/dist/index.js passwd <ログインID> <パスワード>                  # パスワード再設定
 ```
@@ -51,5 +52,5 @@ npm workspaces のモノレポで、すべて TypeScript。
 
 ### ビルドの注意点
 
-- `tsup` はサーバーと依存パッケージを1ファイルにまとめるが、`node:sqlite` と `exceljs` だけは外す（exceljs はまとめると動かない）。そのため、配置先のサーバーにも `node_modules` が必要。
+- `tsup` はサーバーと依存パッケージを1ファイルにまとめるが、`node:sqlite` と `exceljs` だけは外す（exceljs はまとめると動かない）。そのため実行時に `node_modules` が必要で、`scripts/pack.mjs` が exceljs だけを入れた `node_modules` を zip に同梱する（本番サーバーでは npm install できない）。
 - `removeNodeProtocol: false` が必要。ないと esbuild が `node:sqlite` を `sqlite` に書き換えてしまい、読み込めなくなる。

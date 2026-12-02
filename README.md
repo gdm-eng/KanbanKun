@@ -31,14 +31,31 @@ npm run dev
 
 ## 本番（社内の Windows サーバー）
 
+本番サーバーでは `npm install` もビルドもしません。必要なものを全部まとめた zip を置いて、Node.js で起動するだけです。
+
+### 配布用 zip を作る（開発機で）
+
 ```powershell
-npm install
-npm run build
-npm start
+npm run pack
+```
+
+ビルドしてから `release/some-projects-scheduling-<日付>-<コミット>.zip` を作ります。
+中身はビルド済みの `apps/server/dist`・`apps/web/dist` と、実行に必要な `node_modules`（Excel 出力に使う exceljs とその依存）です。
+作った zip は GitHub の [Releases](https://github.com/gdm-eng/Some-Projects-Scheduling/releases) にも置いています。
+
+### サーバーに置いて起動する
+
+zip を好きな場所（例: `C:\apps\`）に展開し、展開したフォルダで:
+
+```powershell
+node apps/server/dist/index.js
 ```
 
 `http://<サーバー名>:3000` で開けます。画面と API は同じポートで配信されます。
-サーバーは `apps/server/dist` のほかに `node_modules`（Excel 出力に使う exceljs）も使うので、サーバー上でも `npm install` してください。
+DB は既定でそのフォルダの `data/app.db` に作られます。
+
+**更新するとき:** サービスを止め、新しい zip を展開して `data` フォルダ（`DB_PATH` を別の場所にしている場合は不要）を新しいフォルダへコピーし、サービスの `AppDirectory` を新しいフォルダに向けて起動します。DB のマイグレーションは起動時に自動で適用されます。
+`DB_PATH` をアプリのフォルダの外（例: `C:\apps\data\app.db`）にしておくと、更新のたびに DB を移さずに済みます。
 
 | 環境変数 | 既定値 | 内容 |
 |---|---|---|
