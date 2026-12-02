@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type Project, type ProjectStatus, type ProjectSummary } from '@sps/shared';
+import {
+  PROJECT_STATUS_LABELS,
+  PROJECT_STATUSES,
+  todayString,
+  type Project,
+  type ProjectStatus,
+  type ProjectSummary,
+  type TemplateSummary,
+} from '@sps/shared';
 import { api, dateOrNull, get } from '../api.ts';
 import { Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 
@@ -9,6 +17,7 @@ export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
   const [showClosed, setShowClosed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [fromTemplate, setFromTemplate] = useState(false);
 
   const rows = projects.data?.filter((p) => showClosed || p.status !== 'closed') ?? [];
 
@@ -19,7 +28,8 @@ export function ProjectsPage() {
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 完了したものも表示
         </label>
-        <button className="btn btn-primary ml-auto" onClick={() => setCreating(true)}>＋ プロジェクト</button>
+        <button className="btn ml-auto" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
+        <button className="btn btn-primary" onClick={() => setCreating(true)}>＋ プロジェクト</button>
       </div>
       <Loading q={projects} />
       {projects.data && (
@@ -58,7 +68,50 @@ export function ProjectsPage() {
         </div>
       )}
       {creating && <ProjectDialog onClose={() => setCreating(false)} />}
+      {fromTemplate && <FromTemplateDialog onClose={() => setFromTemplate(false)} />}
     </div>
+  );
+}
+
+function FromTemplateDialog({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+  const templates = useQuery({ queryKey: ['templates', 'project'], queryFn: () => get<TemplateSummary[]>('/templates?kind=project') });
+  const [templateId, setTemplateId] = useState('');
+  const [name, setName] = useState('');
+  const [start, setStart] = useState(todayString());
+  const create = useMutation({
+    mutationFn: () => api<Project>('POST', `/templates/${templateId}/instantiate`, { name, start_date: start }),
+    onSuccess: (p) => {
+      onClose();
+      navigate(`/projects/${p.id}`);
+    },
+  });
+  return (
+    <Modal title="テンプレートからプロジェクトを作成" onClose={onClose}>
+      {templates.data && templates.data.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          プロジェクトテンプレートがまだありません。既存のプロジェクト画面の「テンプレートとして保存」か、「テンプレート」画面で作成してください。
+        </p>
+      ) : (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <Field label="テンプレート">
+            <select className="input" value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
+              <option value="">選んでください</option>
+              {templates.data?.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}（マイルストーン{t.milestone_count}・タスク{t.task_count}・{t.span_days}稼働日）</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="プロジェクト名"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+          <Field label="開始日（休日なら次の稼働日から）"><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
+          <p className="text-xs text-slate-500">マイルストーン・タスクの日付は、開始日からの稼働日数で自動で入ります（土日・指定休日を除く）。担当者は作成後に設定してください。</p>
+          <div className="flex gap-2">
+            <button className="btn btn-primary" disabled={create.isPending}>作成</button>
+            <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }
 

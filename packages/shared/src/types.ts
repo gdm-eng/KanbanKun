@@ -87,6 +87,20 @@ export interface MilestoneWithTasks extends Milestone {
 export interface ProjectDetail extends Project {
   progress: number | null;
   milestones: MilestoneWithTasks[];
+  dependencies: { predecessor_id: number; successor_id: number }[];
+}
+
+export interface CalendarOverride {
+  date: string;
+  type: 'holiday' | 'workday';
+  name: string;
+}
+
+/** タスクの依存関係編集用 */
+export interface TaskDependencyInfo {
+  predecessors: { id: number; name: string; due_date: string | null }[];
+  successors: { id: number; name: string; start_date: string | null }[];
+  candidates: { id: number; name: string; milestone_name: string }[];
 }
 
 export interface WorkLog {
@@ -116,6 +130,39 @@ export interface Template {
     category_id: number | null;
     estimate_h: number | null;
   };
+}
+
+/** プロジェクトテンプレート・タスクセットの一覧用 */
+export interface TemplateSummary {
+  id: number;
+  kind: 'project' | 'task_set';
+  name: string;
+  description: string;
+  milestone_count: number;
+  task_count: number;
+  /** 全体の稼働日数（最後のタスク・マイルストーンまで） */
+  span_days: number;
+}
+
+/** テンプレートの中身（key は保存済みのものは 'm<ID>' / 't<ID>'） */
+export interface TemplateDetail {
+  id: number;
+  kind: 'project' | 'task_set';
+  name: string;
+  description: string;
+  milestones: { key: string; name: string; offset_days: number }[];
+  tasks: {
+    key: string;
+    milestone_key: string | null;
+    kind: TaskKind;
+    name: string;
+    description: string;
+    category_id: number | null;
+    estimate_h: number | null;
+    offset_days: number;
+    duration_days: number;
+  }[];
+  dependencies: { from: string; to: string }[];
 }
 
 export interface ApiError {

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task } from '@sps/shared';
-import { api, dateOrNull, get, useCategories, useUsers } from '../api.ts';
+import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@sps/shared';
+import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
+import { DependencyWarnings, GanttChart, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { GanttLegend } from './GanttPage.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
 import { ProjectDialog } from './ProjectsPage.tsx';
@@ -14,7 +16,26 @@ export function ProjectDetailPage() {
   const [editing, setEditing] = useState(false);
   const [msDialog, setMsDialog] = useState<{ ms?: Milestone } | null>(null);
   const [taskDialog, setTaskDialog] = useState<{ task?: Task; milestoneId?: number } | null>(null);
+  const [taskSetFor, setTaskSetFor] = useState<Milestone | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [view, setView] = useState<'list' | 'gantt'>(() => {
+    try {
+      return localStorage.getItem('projectView') === 'gantt' ? 'gantt' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const [zoom, setZoom] = useState<Zoom>('day');
+  const cal = useCalendar();
   const remove = useMutation({ mutationFn: () => api('DELETE', `/projects/${id}`), onSuccess: () => navigate('/') });
+  const changeView = (v: 'list' | 'gantt') => {
+    setView(v);
+    try {
+      localStorage.setItem('projectView', v);
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
 
   if (!q.data) return <Loading q={q} />;
   const p = q.data;
@@ -27,27 +48,72 @@ export function ProjectDetailPage() {
         <span className="text-sm text-slate-600">{PROJECT_STATUS_LABELS[p.status]}・{fmtDate(p.start_date)} 〜 {fmtDate(p.end_date)}</span>
         <ProgressBar value={p.progress} />
         <div className="ml-auto flex gap-2">
+          <button className="btn" onClick={() => setSavingTemplate(true)}>テンプレートとして保存</button>
           <button className="btn" onClick={() => setEditing(true)}>編集</button>
           <button className="btn btn-danger" onClick={() => confirm(`プロジェクト「${p.name}」を削除します。マイルストーン・タスク・実績工数もすべて消えます。よろしいですか？`) && remove.mutate()}>削除</button>
         </div>
       </div>
       {p.description && <p className="mb-4 whitespace-pre-wrap text-sm text-slate-700">{p.description}</p>}
 
-      <div className="space-y-4">
-        {p.milestones.map((m) => (
-          <MilestoneCard key={m.id} m={m} onEditMs={() => setMsDialog({ ms: m })} onAddTask={() => setTaskDialog({ milestoneId: m.id })} onEditTask={(t) => setTaskDialog({ task: t })} />
-        ))}
-        <button className="btn" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
+      <div className="mb-3 flex items-center gap-3">
+        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+          {(['list', 'gantt'] as const).map((v) => (
+            <button key={v} className={`px-3 py-1 text-sm ${view === v ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`} onClick={() => changeView(v)}>
+              {v === 'list' ? '一覧' : 'ガント'}
+            </button>
+          ))}
+        </div>
+        {view === 'gantt' && <ZoomSwitch zoom={zoom} onChange={setZoom} />}
       </div>
 
+      {view === 'gantt' ? (
+        cal.data && (
+          <>
+            <GanttLegend />
+            <GanttChart projects={[p]} zoom={zoom} overrides={cal.data} onOpenTask={(t) => setTaskDialog({ task: t })} />
+            <DependencyWarnings projects={[p]} />
+            <button className="btn mt-3" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
+          </>
+        )
+      ) : (
+        <div className="space-y-4">
+          {p.milestones.map((m) => (
+            <MilestoneCard
+              key={m.id}
+              m={m}
+              onEditMs={() => setMsDialog({ ms: m })}
+              onAddTask={() => setTaskDialog({ milestoneId: m.id })}
+              onAddTaskSet={() => setTaskSetFor(m)}
+              onEditTask={(t) => setTaskDialog({ task: t })}
+            />
+          ))}
+          <DependencyWarnings projects={[p]} />
+          <button className="btn" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
+        </div>
+      )}
+
       {editing && <ProjectDialog project={p} onClose={() => setEditing(false)} />}
+      {savingTemplate && <SaveAsTemplateDialog project={p} onClose={() => setSavingTemplate(false)} />}
+      {taskSetFor && <ApplyTaskSetDialog milestone={taskSetFor} onClose={() => setTaskSetFor(null)} />}
       {msDialog && <MilestoneDialog projectId={id} ms={msDialog.ms} onClose={() => setMsDialog(null)} />}
       {taskDialog && <TaskDialog {...taskDialog} onClose={() => setTaskDialog(null)} />}
     </div>
   );
 }
 
-function MilestoneCard({ m, onEditMs, onAddTask, onEditTask }: { m: ProjectDetail['milestones'][number]; onEditMs: () => void; onAddTask: () => void; onEditTask: (t: Task) => void }) {
+function MilestoneCard({
+  m,
+  onEditMs,
+  onAddTask,
+  onAddTaskSet,
+  onEditTask,
+}: {
+  m: ProjectDetail['milestones'][number];
+  onEditMs: () => void;
+  onAddTask: () => void;
+  onAddTaskSet: () => void;
+  onEditTask: (t: Task) => void;
+}) {
   const users = useUsers();
   const categories = useCategories();
   const userName = (id: number | null) => users.data?.find((u) => u.id === id)?.name ?? '未割当';
@@ -63,6 +129,7 @@ function MilestoneCard({ m, onEditMs, onAddTask, onEditTask }: { m: ProjectDetai
         <ProgressBar value={m.progress} />
         <div className="ml-auto flex gap-2">
           <button className="btn btn-sm" onClick={onEditMs}>編集</button>
+          <button className="btn btn-sm" onClick={onAddTaskSet}>＋ タスクセット</button>
           <button className="btn btn-sm btn-primary" onClick={onAddTask}>＋ タスク</button>
         </div>
       </div>
@@ -128,6 +195,68 @@ function MilestoneDialog({ projectId, ms, onClose }: { projectId: number; ms?: M
           {ms && <button type="button" className="btn btn-danger ml-auto" onClick={() => confirm(`マイルストーン「${ms.name}」と、その中のタスクをすべて削除します。よろしいですか？`) && remove.mutate()}>削除</button>}
         </div>
       </form>
+    </Modal>
+  );
+}
+
+function SaveAsTemplateDialog({ project, onClose }: { project: ProjectDetail; onClose: () => void }) {
+  const navigate = useNavigate();
+  const [name, setName] = useState(`${project.name} テンプレート`);
+  const [description, setDescription] = useState(project.description);
+  const save = useMutation({
+    mutationFn: () => api<{ id: number }>('POST', `/projects/${project.id}/save-as-template`, { name, description }),
+    onSuccess: (t) => {
+      onClose();
+      navigate(`/templates?edit=${t.id}`);
+    },
+  });
+  return (
+    <Modal title="テンプレートとして保存" onClose={onClose}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <p className="text-sm text-slate-600">
+          マイルストーン・タスク・依存関係と、開始日からの日程（稼働日数）を保存します。担当者・進捗・実績は保存しません。
+          保存後、テンプレートの編集画面が開きます。
+        </p>
+        <Field label="テンプレート名"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></Field>
+        <Field label="説明"><textarea className="input min-h-16" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+        <div className="flex gap-2">
+          <button className="btn btn-primary" disabled={save.isPending}>保存</button>
+          <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ApplyTaskSetDialog({ milestone, onClose }: { milestone: Milestone; onClose: () => void }) {
+  const sets = useQuery({ queryKey: ['templates', 'task_set'], queryFn: () => get<TemplateSummary[]>('/templates?kind=task_set') });
+  const [templateId, setTemplateId] = useState('');
+  const [base, setBase] = useState(todayString());
+  const apply = useMutation({
+    mutationFn: () => api('POST', `/templates/${templateId}/apply`, { milestone_id: milestone.id, base_date: base }),
+    onSuccess: onClose,
+  });
+  return (
+    <Modal title={`「${milestone.name}」にタスクセットを追加`} onClose={onClose}>
+      {sets.data && sets.data.length === 0 ? (
+        <p className="text-sm text-slate-600">タスクセットがまだありません。「テンプレート」画面で作成してください。</p>
+      ) : (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
+          <Field label="タスクセット">
+            <select className="input" value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
+              <option value="">選んでください</option>
+              {sets.data?.map((s) => <option key={s.id} value={s.id}>{s.name}（{s.task_count}タスク・{s.span_days}稼働日）</option>)}
+            </select>
+          </Field>
+          <Field label="基準日（最初のタスクの開始日。休日なら次の稼働日）">
+            <input className="input" type="date" value={base} onChange={(e) => setBase(e.target.value)} required />
+          </Field>
+          <div className="flex gap-2">
+            <button className="btn btn-primary" disabled={apply.isPending}>追加</button>
+            <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          </div>
+        </form>
+      )}
     </Modal>
   );
 }

@@ -1,0 +1,456 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import {
+  addDays,
+  dayOfWeek,
+  dependencyViolations,
+  eachDay,
+  isOverdue,
+  isWorkday,
+  parseDate,
+  startOfWeek,
+  todayString,
+  type CalendarOverrides,
+  type ProjectDetail,
+  type Task,
+} from '@sps/shared';
+import { api, useCategories, useUsers } from '../api.ts';
+import { fmtDate } from './ui.tsx';
+
+export type Zoom = 'day' | 'week' | 'month';
+const DAY_WIDTH: Record<Zoom, number> = { day: 28, week: 10, month: 3 };
+export const ZOOM_LABELS: Record<Zoom, string> = { day: '日', week: '週', month: '月' };
+
+const ROW_H = 28;
+const HEADER_H = 44;
+const LEFT_W = 320;
+const DAY_MS = 86_400_000;
+
+type Row =
+  | { type: 'project'; p: ProjectDetail }
+  | { type: 'milestone'; p: ProjectDetail; m: ProjectDetail['milestones'][number] }
+  | { type: 'task'; p: ProjectDetail; t: Task };
+
+interface Props {
+  projects: ProjectDetail[];
+  zoom: Zoom;
+  overrides: CalendarOverrides;
+  /** 全体ガントではプロジェクトの行を出す */
+  showProjectRows?: boolean;
+  onOpenTask: (t: Task) => void;
+}
+
+interface Drag {
+  taskId: number;
+  mode: 'move' | 'resize';
+  startX: number;
+  dx: number;
+}
+
+/**
+ * ガントチャート。左に名前の列、右に SVG のタイムライン。
+ * バーをドラッグすると日付を移動、右端をドラッグすると期限を変更する。
+ */
+export function GanttChart({ projects, zoom, overrides, showProjectRows, onOpenTask }: Props) {
+  const users = useUsers();
+  const categories = useCategories();
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const moved = useRef(false);
+  const dw = DAY_WIDTH[zoom];
+  const today = todayString();
+
+  const toggle = (key: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+
+  // ---- 行と表示期間 ----
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    for (const p of projects) {
+      if (showProjectRows) {
+        out.push({ type: 'project', p });
+        if (collapsed.has(`p${p.id}`)) continue;
+      }
+      for (const m of p.milestones) {
+        out.push({ type: 'milestone', p, m });
+        if (collapsed.has(`m${m.id}`)) continue;
+        for (const t of m.tasks) out.push({ type: 'task', p, t });
+      }
+    }
+    return out;
+  }, [projects, collapsed, showProjectRows]);
+
+  const { from, days, focus } = useMemo(() => {
+    const dates: string[] = [];
+    for (const p of projects) {
+      if (p.start_date) dates.push(p.start_date);
+      if (p.end_date) dates.push(p.end_date);
+      for (const m of p.milestones) {
+        if (m.due_date) dates.push(m.due_date);
+        for (const t of m.tasks) {
+          if (t.start_date) dates.push(t.start_date);
+          if (t.due_date) dates.push(t.due_date);
+        }
+      }
+    }
+    dates.sort();
+    // 最初に見せる位置: 予定の期間に今日が入っていれば今日、そうでなければ予定の最初
+    const first = dates[0] ?? today;
+    const last = dates[dates.length - 1] ?? today;
+    const focus = today >= first && today <= last ? today : first;
+    let from = addDays(startOfWeek(first < today ? first : today), -7);
+    if (zoom === 'month') from = `${from.slice(0, 7)}-01`;
+    const to = addDays(last > today ? last : today, zoom === 'day' ? 14 : 45);
+    return { from, days: eachDay(from, to), focus };
+  }, [projects, today, zoom]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = Math.max(0, Math.round((parseDate(focus) - parseDate(from)) / DAY_MS) * DAY_WIDTH[zoom] - 7 * DAY_WIDTH[zoom]);
+  }, [focus, from, zoom]);
+
+  const fromT = parseDate(from);
+  const idx = (d: string) => Math.round((parseDate(d) - fromT) / DAY_MS);
+  const W = days.length * dw;
+  const H = rows.length * ROW_H;
+
+  // ---- バー位置（ドラッグ中はずらして表示） ----
+  const shiftDays = drag ? Math.round(drag.dx / dw) : 0;
+  const taskSpan = (t: Task): { start: string; due: string } | null => {
+    let start = t.start_date ?? t.due_date;
+    let due = t.due_date ?? t.start_date;
+    if (!start || !due) return null;
+    if (drag?.taskId === t.id && shiftDays) {
+      if (drag.mode === 'move') {
+        start = addDays(start, shiftDays);
+        due = addDays(due, shiftDays);
+      } else {
+        due = addDays(due, shiftDays);
+        if (due < start) due = start;
+      }
+    }
+    return { start, due };
+  };
+
+  const rowIndex = new Map<number, number>();
+  rows.forEach((r, i) => r.type === 'task' && rowIndex.set(r.t.id, i));
+  const allTasks = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks));
+  const taskById = new Map(allTasks.map((t) => [t.id, t]));
+  const deps = projects.flatMap((p) => p.dependencies);
+  const violated = new Set(dependencyViolations(allTasks, deps).map((d) => `${d.predecessor_id}-${d.successor_id}`));
+
+  // ---- 保存 ----
+  const save = useMutation({
+    mutationFn: ({ t, start, due }: { t: Task; start: string | null; due: string | null }) =>
+      api('PUT', `/tasks/${t.id}`, { start_date: start, due_date: due, version: t.version }),
+  });
+
+  const onPointerDown = (e: ReactPointerEvent<SVGElement>, t: Task, mode: Drag['mode']) => {
+    e.stopPropagation();
+    (e.currentTarget.ownerSVGElement ?? (e.currentTarget as unknown as SVGSVGElement)).setPointerCapture(e.pointerId);
+    moved.current = false;
+    setDrag({ taskId: t.id, mode, startX: e.clientX, dx: 0 });
+  };
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    if (Math.abs(dx) > 3) moved.current = true;
+    setDrag({ ...drag, dx });
+  };
+  const onPointerUp = () => {
+    if (!drag) return;
+    const t = taskById.get(drag.taskId);
+    const span = t && taskSpan(t);
+    setDrag(null);
+    if (!t) return;
+    if (!moved.current) {
+      onOpenTask(t);
+      return;
+    }
+    if (span && shiftDays) {
+      // 開始日だけ・期限だけのタスクは、持っている方だけを動かす
+      save.mutate({ t, start: t.start_date ? span.start : null, due: t.due_date ? span.due : null });
+    }
+  };
+
+  const userName = (id: number | null) => users.data?.find((u) => u.id === id)?.name;
+  const catColor = (id: number | null) => categories.data?.find((c) => c.id === id)?.color;
+
+  // ---- 描画 ----
+  const header = (
+    <svg width={W} height={HEADER_H} className="block">
+      {days.map((d, i) => {
+        const first = d.endsWith('-01') || i === 0;
+        return (
+          <g key={d}>
+            {first && (
+              <>
+                <line x1={i * dw} x2={i * dw} y1={0} y2={HEADER_H} className="stroke-slate-300" />
+                <text x={i * dw + 4} y={15} className="fill-slate-700 text-[11px] font-semibold">
+                  {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
+                </text>
+              </>
+            )}
+            {zoom === 'day' && (
+              <text
+                x={i * dw + dw / 2}
+                y={36}
+                textAnchor="middle"
+                className={`text-[10px] ${!isWorkday(d, overrides) ? 'fill-red-400' : 'fill-slate-500'}`}
+              >
+                {Number(d.slice(8))}
+              </text>
+            )}
+            {zoom === 'week' && dayOfWeek(d) === 1 && (
+              <text x={i * dw + 2} y={36} className="fill-slate-500 text-[10px]">
+                {fmtDate(d)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+
+  const todayX = idx(today) * dw;
+
+  return (
+    <div ref={scroller} className="card relative max-h-[75vh] overflow-auto">
+      <div style={{ width: LEFT_W + W }}>
+        {/* 見出し */}
+        <div className="sticky top-0 z-20 flex border-b border-slate-200 bg-white">
+          <div className="sticky left-0 z-30 flex shrink-0 items-end border-r border-slate-200 bg-white px-3 pb-1 text-xs font-semibold text-slate-600" style={{ width: LEFT_W, height: HEADER_H }}>
+            タスク
+          </div>
+          {header}
+        </div>
+
+        <div className="flex">
+          {/* 名前の列 */}
+          <div className="sticky left-0 z-10 shrink-0 border-r border-slate-200 bg-white" style={{ width: LEFT_W }}>
+            {rows.map((r) => {
+              if (r.type === 'project') {
+                const key = `p${r.p.id}`;
+                return (
+                  <button key={key} className="flex w-full items-center gap-1 bg-slate-100 px-2 text-left text-sm font-bold" style={{ height: ROW_H }} onClick={() => toggle(key)}>
+                    <span className="w-4 text-slate-500">{collapsed.has(key) ? '▸' : '▾'}</span>
+                    <span className="truncate">{r.p.name}</span>
+                  </button>
+                );
+              }
+              if (r.type === 'milestone') {
+                const key = `m${r.m.id}`;
+                return (
+                  <button key={key} className="flex w-full items-center gap-1 px-2 text-left text-sm font-semibold" style={{ height: ROW_H, paddingLeft: showProjectRows ? 20 : 8 }} onClick={() => toggle(key)}>
+                    <span className="w-4 text-slate-500">{collapsed.has(key) ? '▸' : '▾'}</span>
+                    <span className="text-amber-500">◆</span>
+                    <span className="truncate">{r.m.name}</span>
+                  </button>
+                );
+              }
+              const t = r.t;
+              return (
+                <button
+                  key={`t${t.id}`}
+                  className="flex w-full items-center gap-1.5 px-2 text-left text-sm hover:bg-slate-50"
+                  style={{ height: ROW_H, paddingLeft: showProjectRows ? 44 : 32 }}
+                  onClick={() => onOpenTask(t)}
+                  title={t.name}
+                >
+                  {t.kind === 'wait' && <span className="shrink-0 rounded border border-dashed border-slate-400 px-0.5 text-[10px] text-slate-500">待ち</span>}
+                  <span className={`truncate ${t.status === 'done' ? 'text-slate-400 line-through' : ''}`}>{t.name}</span>
+                  <span className="ml-auto shrink-0 text-xs text-slate-500">{userName(t.assignee_id) ?? ''}</span>
+                </button>
+              );
+            })}
+            {rows.length === 0 && <div className="p-3 text-sm text-slate-400">表示するタスクがありません</div>}
+          </div>
+
+          {/* タイムライン */}
+          <svg
+            width={W}
+            height={Math.max(H, ROW_H)}
+            className={`block select-none ${drag ? (drag.mode === 'move' ? 'cursor-grabbing' : 'cursor-ew-resize') : ''}`}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => setDrag(null)}
+          >
+            <defs>
+              <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" className="fill-slate-500" />
+              </marker>
+              <marker id="arrow-bad" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" className="fill-red-500" />
+              </marker>
+            </defs>
+
+            {/* 休日の網掛けと月の区切り */}
+            {days.map((d, i) =>
+              !isWorkday(d, overrides) ? (
+                <rect key={d} x={i * dw} y={0} width={dw} height={H} className="fill-slate-100" />
+              ) : d.endsWith('-01') ? (
+                <line key={d} x1={i * dw} x2={i * dw} y1={0} y2={H} className="stroke-slate-200" />
+              ) : null,
+            )}
+            {/* 行の区切り */}
+            {rows.map((r, i) => (
+              <line key={i} x1={0} x2={W} y1={(i + 1) * ROW_H} y2={(i + 1) * ROW_H} className={r.type === 'task' ? 'stroke-slate-100' : 'stroke-slate-200'} />
+            ))}
+            {/* 今日 */}
+            <line x1={todayX + dw / 2} x2={todayX + dw / 2} y1={0} y2={H} className="stroke-red-400" strokeDasharray="4 3" />
+
+            {rows.map((r, i) => {
+              const y = i * ROW_H;
+              if (r.type === 'project') {
+                const { start_date: s, end_date: e } = r.p;
+                if (!s || !e) return null;
+                const x = idx(s) * dw;
+                const w = (idx(e) - idx(s) + 1) * dw;
+                const prog = r.p.progress ?? 0;
+                return (
+                  <g key={`p${r.p.id}`}>
+                    <rect x={x} y={y + 10} width={w} height={8} rx={2} className="fill-slate-400" />
+                    <rect x={x} y={y + 10} width={(w * prog) / 100} height={8} rx={2} className="fill-slate-700" />
+                  </g>
+                );
+              }
+              if (r.type === 'milestone') {
+                if (!r.m.due_date) return null;
+                const cx = idx(r.m.due_date) * dw + dw / 2;
+                const cy = y + ROW_H / 2;
+                return (
+                  <g key={`m${r.m.id}`}>
+                    <path d={`M${cx},${cy - 7} L${cx + 7},${cy} L${cx},${cy + 7} L${cx - 7},${cy} Z`} className="fill-amber-500" />
+                    <text x={cx + 10} y={cy + 4} className="fill-slate-600 text-[11px]">{fmtDate(r.m.due_date)}</text>
+                  </g>
+                );
+              }
+              const t = r.t;
+              const span = taskSpan(t);
+              if (!span) return null;
+              const x = idx(span.start) * dw;
+              const w = Math.max(4, (idx(span.due) - idx(span.start) + 1) * dw);
+              const isWait = t.kind === 'wait';
+              const done = t.status === 'done';
+              const overdue = isOverdue(t, today);
+              const color = done ? '#94a3b8' : (catColor(t.category_id) ?? '#3b82f6');
+              const prog = done ? 100 : t.progress;
+              const dragging = drag?.taskId === t.id;
+              return (
+                <g key={`t${t.id}`} className={dragging ? 'opacity-80' : ''}>
+                  <title>
+                    {`${t.name}\n${span.start} 〜 ${span.due}${isWait ? '' : `\n進捗 ${prog}%`}${overdue ? '\n期限超過' : ''}`}
+                  </title>
+                  <rect
+                    x={x}
+                    y={y + 6}
+                    width={w}
+                    height={ROW_H - 12}
+                    rx={3}
+                    fill={isWait ? 'white' : color}
+                    fillOpacity={isWait ? 1 : 0.35}
+                    stroke={overdue ? '#dc2626' : isWait ? '#64748b' : color}
+                    strokeWidth={overdue ? 2 : 1}
+                    strokeDasharray={isWait ? '4 3' : undefined}
+                    className="cursor-grab"
+                    onPointerDown={(e) => onPointerDown(e, t, 'move')}
+                  />
+                  {!isWait && prog > 0 && (
+                    <rect x={x} y={y + 6} width={(w * prog) / 100} height={ROW_H - 12} rx={3} fill={color} className="pointer-events-none" />
+                  )}
+                  {/* 右端: 期限の変更 */}
+                  {t.start_date && t.due_date && (
+                    <rect x={x + w - 6} y={y + 6} width={8} height={ROW_H - 12} fill="transparent" className="cursor-ew-resize" onPointerDown={(e) => onPointerDown(e, t, 'resize')} />
+                  )}
+                  {dragging && shiftDays !== 0 && (
+                    <text x={x + w + 6} y={y + 18} className="fill-blue-700 text-[11px] font-semibold">
+                      {fmtDate(span.start)}〜{fmtDate(span.due)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* 依存関係の矢印（先行の終わり → 後続の始まり） */}
+            {deps.map((d) => {
+              const pi = rowIndex.get(d.predecessor_id);
+              const si = rowIndex.get(d.successor_id);
+              const p = taskById.get(d.predecessor_id);
+              const s = taskById.get(d.successor_id);
+              if (pi === undefined || si === undefined || !p || !s) return null;
+              const ps = taskSpan(p);
+              const ss = taskSpan(s);
+              if (!ps || !ss) return null;
+              const x1 = (idx(ps.due) + 1) * dw;
+              const y1 = pi * ROW_H + ROW_H / 2;
+              const x2 = idx(ss.start) * dw;
+              const y2 = si * ROW_H + ROW_H / 2;
+              const bad = violated.has(`${d.predecessor_id}-${d.successor_id}`);
+              // 後続が右にあれば「横→縦→横」、重なっていれば行の間を回り込む
+              const path =
+                x2 - x1 >= 16
+                  ? `M${x1},${y1} H${x1 + 8} V${y2} H${x2}`
+                  : `M${x1},${y1} h8 V${(y1 + y2) / 2} H${x2 - 8} V${y2} H${x2}`;
+              return (
+                <path
+                  key={`${d.predecessor_id}-${d.successor_id}`}
+                  d={path}
+                  fill="none"
+                  className={`pointer-events-none ${bad ? 'stroke-red-500' : 'stroke-slate-500'}`}
+                  strokeWidth={1.2}
+                  markerEnd={`url(#${bad ? 'arrow-bad' : 'arrow'})`}
+                />
+              );
+            })}
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 依存関係の日程違反を文章で出す */
+export function DependencyWarnings({ projects }: { projects: ProjectDetail[] }) {
+  const tasks = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks));
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const bad = dependencyViolations(tasks, projects.flatMap((p) => p.dependencies));
+  if (bad.length === 0) return null;
+  return (
+    <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      <p className="mb-1 font-semibold">依存関係と日程が合っていないタスクがあります（赤い矢印）</p>
+      <ul className="list-disc pl-5">
+        {bad.map((d) => {
+          const p = byId.get(d.predecessor_id)!;
+          const s = byId.get(d.successor_id)!;
+          return (
+            <li key={`${d.predecessor_id}-${d.successor_id}`}>
+              「{s.name}」の開始日 {fmtDate(s.start_date)} が、先行タスク「{p.name}」の期限 {fmtDate(p.due_date)} より前か同じ日です
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function ZoomSwitch({ zoom, onChange }: { zoom: Zoom; onChange: (z: Zoom) => void }) {
+  return (
+    <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+      {(Object.keys(ZOOM_LABELS) as Zoom[]).map((z) => (
+        <button
+          key={z}
+          className={`px-3 py-1 text-sm ${zoom === z ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
+          onClick={() => onChange(z)}
+        >
+          {ZOOM_LABELS[z]}
+        </button>
+      ))}
+    </div>
+  );
+}

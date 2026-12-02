@@ -137,6 +137,86 @@ export const taskTemplateSchema = z.object({
   }),
 });
 
+/**
+ * プロジェクトテンプレート・タスクセット。
+ * key は画面上でマイルストーン・タスク・依存をつなぐための仮の識別子（保存時に ID に置き換わる）。
+ * offset_days は基準日（プロジェクト開始日／タスクセットの適用日）からの稼働日数。
+ */
+export const templateStructureSchema = z
+  .object({
+    kind: z.enum(['project', 'task_set']),
+    name: z.string().min(1).max(200),
+    description: z.string().max(5000).default(''),
+    milestones: z
+      .array(
+        z.object({
+          key: z.string().min(1),
+          name: z.string().min(1).max(200),
+          offset_days: z.number().int().min(0).default(0),
+        }),
+      )
+      .default([]),
+    tasks: z
+      .array(
+        z.object({
+          key: z.string().min(1),
+          milestone_key: z.string().nullable().optional(),
+          kind: z.enum(TASK_KINDS).default('work'),
+          name: z.string().min(1).max(200),
+          description: z.string().max(5000).default(''),
+          category_id: z.number().int().nullable().optional(),
+          estimate_h: z.number().min(0).nullable().optional(),
+          offset_days: z.number().int().min(0).default(0),
+          duration_days: z.number().int().min(1).default(1),
+        }),
+      )
+      .default([]),
+    dependencies: z.array(z.object({ from: z.string(), to: z.string() })).default([]),
+  })
+  .superRefine((v, ctx) => {
+    const ms = new Set(v.milestones.map((m) => m.key));
+    const ts = new Set(v.tasks.map((t) => t.key));
+    if (v.kind === 'project') {
+      if (v.milestones.length === 0) ctx.addIssue({ code: 'custom', message: 'マイルストーンを1つ以上入れてください', path: ['milestones'] });
+      v.tasks.forEach((t, i) => {
+        if (!t.milestone_key || !ms.has(t.milestone_key)) {
+          ctx.addIssue({ code: 'custom', message: `タスク「${t.name}」のマイルストーンを選んでください`, path: ['tasks', i] });
+        }
+      });
+    }
+    v.dependencies.forEach((d, i) => {
+      if (!ts.has(d.from) || !ts.has(d.to) || d.from === d.to) {
+        ctx.addIssue({ code: 'custom', message: '依存関係の指定が正しくありません', path: ['dependencies', i] });
+      }
+    });
+  });
+export type TemplateStructure = z.infer<typeof templateStructureSchema>;
+
+export const dependencySchema = z.object({
+  predecessor_id: z.number().int(),
+  successor_id: z.number().int(),
+});
+
+export const calendarOverrideSchema = z.object({
+  type: z.enum(['holiday', 'workday']),
+  name: z.string().max(100).default(''),
+});
+
+export const instantiateProjectSchema = z.object({
+  name: z.string().min(1).max(200),
+  start_date: date,
+});
+
+export const applyTaskSetSchema = z.object({
+  milestone_id: z.number().int(),
+  base_date: date,
+});
+
+export const saveAsTemplateSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().max(5000).default(''),
+});
+
 export type UserCreate = z.infer<typeof userCreateSchema>;
 export type ProjectCreate = z.infer<typeof projectCreateSchema>;
 export type TaskCreate = z.infer<typeof taskCreateSchema>;

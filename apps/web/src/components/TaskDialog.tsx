@@ -7,6 +7,7 @@ import {
   TASK_STATUSES,
   todayString,
   type Task,
+  type TaskDependencyInfo,
   type TaskKind,
   type TaskStatus,
   type WorkLog,
@@ -181,8 +182,52 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
         </div>
       </form>
 
+      {task && <DependencySection taskId={task.id} />}
       {task && !isWait && <WorkLogSection taskId={task.id} />}
     </Modal>
+  );
+}
+
+/** 先行タスク（このタスクの前に終わっている必要があるタスク）の設定 */
+function DependencySection({ taskId }: { taskId: number }) {
+  const info = useQuery({ queryKey: ['dependencies', taskId], queryFn: () => get<TaskDependencyInfo>(`/tasks/${taskId}/dependencies`) });
+  const [pick, setPick] = useState('');
+  const add = useMutation({
+    mutationFn: () => api('POST', '/dependencies', { predecessor_id: Number(pick), successor_id: taskId }),
+    onSuccess: () => setPick(''),
+  });
+  const remove = useMutation({
+    mutationFn: (d: { predecessor_id: number; successor_id: number }) => api('DELETE', '/dependencies', d),
+  });
+  if (!info.data) return null;
+  const linked = new Set(info.data.predecessors.map((p) => p.id));
+
+  return (
+    <div className="mt-6 border-t border-slate-200 pt-4">
+      <h3 className="mb-2 text-sm font-semibold">先行タスク（これが終わってから始める）</h3>
+      <ul className="mb-2 space-y-1">
+        {info.data.predecessors.map((p) => (
+          <li key={p.id} className="flex items-center gap-2 text-sm">
+            <span>{p.name}</span>
+            <span className="text-xs text-slate-500">期限 {p.due_date ?? '—'}</span>
+            <button className="btn btn-sm ml-auto" onClick={() => remove.mutate({ predecessor_id: p.id, successor_id: taskId })}>外す</button>
+          </li>
+        ))}
+        {info.data.predecessors.length === 0 && <li className="text-sm text-slate-400">なし</li>}
+      </ul>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} required>
+          <option value="">同じプロジェクトのタスクから選ぶ</option>
+          {info.data.candidates.filter((c) => !linked.has(c.id)).map((c) => (
+            <option key={c.id} value={c.id}>{c.milestone_name} / {c.name}</option>
+          ))}
+        </select>
+        <button className="btn whitespace-nowrap" disabled={add.isPending}>追加</button>
+      </form>
+      {info.data.successors.length > 0 && (
+        <p className="mt-2 text-xs text-slate-500">後続タスク: {info.data.successors.map((s) => s.name).join('、')}</p>
+      )}
+    </div>
   );
 }
 

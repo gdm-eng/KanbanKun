@@ -9,6 +9,8 @@ import { adminRoutes } from './routes/admin.ts';
 import { projectRoutes } from './routes/projects.ts';
 import { templateRoutes } from './routes/templates.ts';
 import { workLogRoutes } from './routes/worklogs.ts';
+import { structuredTemplateRoutes } from './routes/structuredTemplates.ts';
+import { calendarRoutes } from './routes/calendar.ts';
 
 export interface AppOptions {
   /** ビルド済みフロント（apps/web/dist）の場所。あれば同じポートで配信する */
@@ -33,6 +35,8 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   api.route('/', projectRoutes(db));
   api.route('/', workLogRoutes(db));
   api.route('/', templateRoutes(db));
+  api.route('/', structuredTemplateRoutes(db));
+  api.route('/', calendarRoutes(db));
   api.all('*', (c) => c.json({ error: 'APIが見つかりません' }, 404));
   app.route('/api', api);
 

@@ -64,6 +64,34 @@ export function addWorkdays(s: string, n: number, overrides: CalendarOverrides =
   return d;
 }
 
+/**
+ * base から date までの稼働日オフセット（addWorkdays の逆）。
+ * date が base 以降の最初の稼働日なら 0。date が base より前なら 0。
+ */
+export function workdayOffset(base: string, date: string, overrides: CalendarOverrides = new Map()): number {
+  const first = nextWorkday(base, overrides);
+  if (date <= first) return 0;
+  return countWorkdays(first, date, overrides) - 1 + (isWorkday(date, overrides) ? 0 : 1);
+}
+
+/** 開始日〜期限の所要稼働日数（最低1） */
+export function workdayDuration(start: string, due: string, overrides: CalendarOverrides = new Map()): number {
+  return Math.max(1, countWorkdays(start, due, overrides));
+}
+
+/** テンプレートの相対日程を実際の日付にする */
+export function resolveRelativeDates(
+  base: string,
+  offsetDays: number,
+  durationDays: number,
+  overrides: CalendarOverrides = new Map(),
+): { start_date: string; due_date: string } {
+  return {
+    start_date: addWorkdays(base, offsetDays, overrides),
+    due_date: addWorkdays(base, offsetDays + Math.max(1, durationDays) - 1, overrides),
+  };
+}
+
 /** 週の月曜日 */
 export function startOfWeek(s: string): string {
   const dow = dayOfWeek(s);

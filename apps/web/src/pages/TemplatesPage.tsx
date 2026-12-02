@@ -1,11 +1,94 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { TASK_KIND_LABELS, TASK_KINDS, type TaskKind, type Template } from '@sps/shared';
-import { api, numOrNull, useCategories, useTaskTemplates } from '../api.ts';
+import { useSearchParams } from 'react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { TASK_KIND_LABELS, TASK_KINDS, type TaskKind, type Template, type TemplateSummary } from '@sps/shared';
+import { api, get, numOrNull, useCategories, useTaskTemplates } from '../api.ts';
+import { StructuredTemplateEditor } from './TemplateEditor.tsx';
 import { CategoryChip, Field, fmtH, Loading, Modal } from '../components/ui.tsx';
 
-/** 単体タスクの雛形。タスク追加画面の「雛形から入力」で使う */
+type Tab = 'project' | 'task_set' | 'task';
+const TABS: Record<Tab, string> = { project: 'プロジェクトテンプレート', task_set: 'タスクセット', task: 'タスク雛形' };
+
+/** テンプレート画面。?tab= で種類、?edit=<ID>|new でプロジェクトテンプレート・タスクセットの編集を開く */
 export function TemplatesPage() {
+  const [params, setParams] = useSearchParams();
+  const edit = params.get('edit');
+  const tab = (params.get('tab') as Tab | null) ?? 'project';
+  const setTab = (t: Tab) => setParams({ tab: t });
+
+  if (edit) {
+    return (
+      <StructuredTemplateEditor
+        id={edit === 'new' ? null : Number(edit)}
+        kind={tab === 'task_set' ? 'task_set' : 'project'}
+        onDone={(kind) => setParams({ tab: kind })}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <h1 className="mb-3 text-lg font-bold">テンプレート</h1>
+      <div className="mb-4 flex gap-1 border-b border-slate-200">
+        {(Object.keys(TABS) as Tab[]).map((t) => (
+          <button
+            key={t}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === t ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+            onClick={() => setTab(t)}
+          >
+            {TABS[t]}
+          </button>
+        ))}
+      </div>
+      {tab === 'task' ? <TaskTemplatesTab /> : <StructuredTemplatesTab kind={tab} onEdit={(id) => setParams({ tab, edit: String(id) })} />}
+    </div>
+  );
+}
+
+function StructuredTemplatesTab({ kind, onEdit }: { kind: 'project' | 'task_set'; onEdit: (id: number | 'new') => void }) {
+  const list = useQuery({ queryKey: ['templates', kind], queryFn: () => get<TemplateSummary[]>(`/templates?kind=${kind}`) });
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-3">
+        <p className="text-sm text-slate-600">
+          {kind === 'project'
+            ? 'マイルストーン・タスク・依存関係と日程をまとめたものです。「プロジェクト」画面の「テンプレートから作成」で使います。既存プロジェクトの「テンプレートとして保存」からも作れます。'
+            : '決まった手順のタスクのまとまりです。プロジェクト画面で各マイルストーンの「＋ タスクセット」から追加します。'}
+        </p>
+        <button className="btn btn-primary ml-auto whitespace-nowrap" onClick={() => onEdit('new')}>＋ 新規作成</button>
+      </div>
+      <Loading q={list} />
+      <div className="card overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr>
+              <th className="th">名前</th>
+              {kind === 'project' && <th className="th text-right">マイルストーン</th>}
+              <th className="th text-right">タスク</th>
+              <th className="th text-right">期間（稼働日）</th>
+              <th className="th">説明</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.data?.map((t) => (
+              <tr key={t.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onEdit(t.id)}>
+                <td className="td font-medium">{t.name}</td>
+                {kind === 'project' && <td className="td text-right tabular-nums">{t.milestone_count}</td>}
+                <td className="td text-right tabular-nums">{t.task_count}</td>
+                <td className="td text-right tabular-nums">{t.span_days}</td>
+                <td className="td max-w-md truncate text-slate-600">{t.description}</td>
+              </tr>
+            ))}
+            {list.data?.length === 0 && <tr><td className="td text-center text-slate-400" colSpan={5}>まだありません</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** 単体タスクの雛形。タスク追加画面の「雛形から入力」で使う */
+function TaskTemplatesTab() {
   const templates = useTaskTemplates();
   const categories = useCategories();
   const [editing, setEditing] = useState<{ t?: Template } | null>(null);
@@ -14,10 +97,9 @@ export function TemplatesPage() {
   return (
     <div>
       <div className="mb-3 flex items-center gap-3">
-        <h1 className="text-lg font-bold">タスク雛形</h1>
-        <button className="btn btn-primary ml-auto" onClick={() => setEditing({})}>＋ 雛形</button>
+        <p className="text-sm text-slate-600">よく使うタスクを1つずつ登録しておくと、タスク追加のときに「雛形から入力」で呼び出せます。</p>
+        <button className="btn btn-primary ml-auto whitespace-nowrap" onClick={() => setEditing({})}>＋ 雛形</button>
       </div>
-      <p className="mb-3 text-sm text-slate-600">よく使うタスクを登録しておくと、タスク追加のときに呼び出せます。（プロジェクトテンプレート・タスクセットは次のフェーズで追加します）</p>
       <Loading q={templates} />
       <div className="card overflow-x-auto">
         <table className="w-full">

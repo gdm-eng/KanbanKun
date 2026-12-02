@@ -1,7 +1,11 @@
 import { Hono } from 'hono';
 import {
   aggregateProgress,
+  dependencySchema,
   isOverdue,
+  wouldCreateCycle,
+  type Dependency,
+  type TaskDependencyInfo,
   milestoneCreateSchema,
   milestoneUpdateSchema,
   plannedProgress,
@@ -69,26 +73,46 @@ export function projectRoutes(db: DB) {
     return c.json(get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id), 201);
   });
 
-  app.get('/projects/:id', (c) => {
-    const id = Number(c.req.param('id'));
-    const p = get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id);
-    if (!p) throw notFound('プロジェクト');
-    const milestones = all<Milestone>(db, `${MILESTONE_SELECT} WHERE m.project_id = ? ORDER BY m.sort_order, m.id`, id);
+  const loadDetail = (p: Project): ProjectDetail => {
+    const milestones = all<Milestone>(db, `${MILESTONE_SELECT} WHERE m.project_id = ? ORDER BY m.sort_order, m.id`, p.id);
     const tasks = all<Task>(
       db,
       `${TASK_SELECT} WHERE t.milestone_id IN (SELECT id FROM milestones WHERE project_id = ?) ORDER BY t.sort_order, t.id`,
-      id,
+      p.id,
+    );
+    const dependencies = all<Dependency>(
+      db,
+      `SELECT d.predecessor_id, d.successor_id FROM task_dependencies d
+       JOIN tasks t ON t.id = d.successor_id JOIN milestones m ON m.id = t.milestone_id
+       WHERE m.project_id = ?`,
+      p.id,
     );
     const byMs = Map.groupBy(tasks, (t) => t.milestone_id);
-    const detail: ProjectDetail = {
+    return {
       ...p,
       progress: aggregateProgress(tasks),
       milestones: milestones.map((m) => {
         const ts = byMs.get(m.id) ?? [];
         return { ...m, progress: aggregateProgress(ts), tasks: ts };
       }),
+      dependencies,
     };
-    return c.json(detail);
+  };
+
+  app.get('/projects/:id', (c) => {
+    const p = get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, Number(c.req.param('id')));
+    if (!p) throw notFound('プロジェクト');
+    return c.json(loadDetail(p));
+  });
+
+  /** 全体ガント用: 完了以外のプロジェクトの詳細をまとめて返す（include_closed=1 で完了も含む） */
+  app.get('/gantt', (c) => {
+    const closed = c.req.query('include_closed') === '1';
+    const projects = all<Project>(
+      db,
+      `${PROJECT_SELECT} ${closed ? '' : "WHERE p.status <> 'closed'"} ORDER BY p.start_date IS NULL, p.start_date, p.id`,
+    );
+    return c.json(projects.map(loadDetail));
   });
 
   app.put('/projects/:id', async (c) => {
@@ -203,6 +227,57 @@ export function projectRoutes(db: DB) {
   app.delete('/tasks/:id', (c) => {
     const r = run(db, 'DELETE FROM tasks WHERE id = ?', Number(c.req.param('id')));
     if (r.changes === 0) throw notFound('タスク');
+    return c.body(null, 204);
+  });
+
+  // ---- 依存関係（同じプロジェクト内のタスク同士、終了→開始） ----
+
+  const projectOfTask = (taskId: number) =>
+    get<{ project_id: number }>(db, 'SELECT m.project_id FROM tasks t JOIN milestones m ON m.id = t.milestone_id WHERE t.id = ?', taskId)
+      ?.project_id;
+
+  app.get('/tasks/:id/dependencies', (c) => {
+    const id = Number(c.req.param('id'));
+    const projectId = projectOfTask(id);
+    if (projectId === undefined) throw notFound('タスク');
+    const info: TaskDependencyInfo = {
+      predecessors: all(db, 'SELECT t.id, t.name, t.due_date FROM task_dependencies d JOIN tasks t ON t.id = d.predecessor_id WHERE d.successor_id = ? ORDER BY t.due_date', id),
+      successors: all(db, 'SELECT t.id, t.name, t.start_date FROM task_dependencies d JOIN tasks t ON t.id = d.successor_id WHERE d.predecessor_id = ? ORDER BY t.start_date', id),
+      candidates: all(
+        db,
+        `SELECT t.id, t.name, m.name AS milestone_name FROM tasks t JOIN milestones m ON m.id = t.milestone_id
+         WHERE m.project_id = ? AND t.id <> ? ORDER BY m.sort_order, t.sort_order, t.id`,
+        projectId,
+        id,
+      ),
+    };
+    return c.json(info);
+  });
+
+  app.post('/dependencies', async (c) => {
+    const { predecessor_id, successor_id } = parse(dependencySchema, await c.req.json());
+    const pp = projectOfTask(predecessor_id);
+    const sp = projectOfTask(successor_id);
+    if (pp === undefined || sp === undefined) throw notFound('タスク');
+    if (pp !== sp) throw new HttpError(400, { error: '依存関係は同じプロジェクトのタスク同士でだけ設定できます', code: 'validation' });
+    tx(db, () => {
+      const deps = all<Dependency>(
+        db,
+        `SELECT d.predecessor_id, d.successor_id FROM task_dependencies d
+         JOIN tasks t ON t.id = d.successor_id JOIN milestones m ON m.id = t.milestone_id WHERE m.project_id = ?`,
+        pp,
+      );
+      if (wouldCreateCycle(deps, predecessor_id, successor_id)) {
+        throw new HttpError(400, { error: 'この依存関係を追加すると、タスクの順番が循環してしまいます', code: 'validation' });
+      }
+      run(db, 'INSERT OR IGNORE INTO task_dependencies (predecessor_id, successor_id) VALUES (?, ?)', predecessor_id, successor_id);
+    });
+    return c.json({ predecessor_id, successor_id }, 201);
+  });
+
+  app.delete('/dependencies', async (c) => {
+    const { predecessor_id, successor_id } = parse(dependencySchema, await c.req.json());
+    run(db, 'DELETE FROM task_dependencies WHERE predecessor_id = ? AND successor_id = ?', predecessor_id, successor_id);
     return c.body(null, 204);
   });
 
