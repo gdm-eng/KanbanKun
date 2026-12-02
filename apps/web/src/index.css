@@ -3,7 +3,7 @@
 @layer base {
   html {
     /* 画面全体の基準文字サイズ（Tailwind は rem 単位なので余白も一緒に拡大される） */
-    font-size: 112.5%;
+    font-size: 125%;
   }
 
   body {

@@ -255,16 +255,16 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                   // 月の表示は幅が狭いので、年は最初と1月だけ上段に、月は下段に出す
                   <>
                     {(!prev || d.slice(5, 7) === '01') && (
-                      <text x={i * dw + 4} y={17} className="fill-slate-700 text-[13px] font-semibold">
+                      <text x={i * dw + 4} y={17} className="fill-slate-700 text-[14px] font-semibold">
                         {d.slice(0, 4)}年
                       </text>
                     )}
-                    <text x={i * dw + 4} y={40} className="fill-slate-500 text-[12px]">
+                    <text x={i * dw + 4} y={40} className="fill-slate-500 text-[13px]">
                       {Number(d.slice(5, 7))}月
                     </text>
                   </>
                 ) : (
-                  <text x={i * dw + 4} y={17} className="fill-slate-700 text-[13px] font-semibold">
+                  <text x={i * dw + 4} y={17} className="fill-slate-700 text-[14px] font-semibold">
                     {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
                   </text>
                 )}
@@ -275,13 +275,13 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                 x={i * dw + dw / 2}
                 y={40}
                 textAnchor="middle"
-                className={`text-[12px] ${!isWorkday(d, overrides) ? 'fill-red-400' : 'fill-slate-500'}`}
+                className={`text-[13px] ${!isWorkday(d, overrides) ? 'fill-red-400' : 'fill-slate-500'}`}
               >
                 {Number(d.slice(8))}
               </text>
             )}
             {zoom === 'week' && weekStart && (
-              <text x={i * dw + 2} y={40} className="fill-slate-500 text-[12px]">
+              <text x={i * dw + 2} y={40} className="fill-slate-500 text-[13px]">
                 {fmtDate(d)}
               </text>
             )}
@@ -335,7 +335,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                   onClick={() => onOpenTask(t)}
                   title={t.name}
                 >
-                  {t.kind === 'wait' && <span className="shrink-0 rounded border border-dashed border-slate-400 px-0.5 text-[12px] text-slate-500">待ち</span>}
+                  {t.kind === 'wait' && <span className="shrink-0 rounded border border-dashed border-slate-400 px-0.5 text-[13px] text-slate-500">待ち</span>}
                   <span className={`truncate ${t.status === 'done' ? 'text-slate-400 line-through' : ''}`}>{t.name}</span>
                   <span className="ml-auto shrink-0 text-xs text-slate-500">{userName(t.assignee_id) ?? ''}</span>
                 </button>
@@ -399,7 +399,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                 return (
                   <g key={`m${r.m.id}`}>
                     <path d={`M${cx},${cy - 7} L${cx + 7},${cy} L${cx},${cy + 7} L${cx - 7},${cy} Z`} className="fill-amber-500" />
-                    <text x={cx + 10} y={cy + 5} className="fill-slate-600 text-[13px]">{fmtDate(r.m.due_date)}</text>
+                    <text x={cx + 10} y={cy + 5} className="fill-slate-600 text-[14px]">{fmtDate(r.m.due_date)}</text>
                   </g>
                 );
               }
@@ -441,7 +441,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                     <rect x={x + w - 6} y={y + 6} width={8} height={ROW_H - 12} fill="transparent" className="cursor-ew-resize" onPointerDown={(e) => onPointerDown(e, t, 'resize')} />
                   )}
                   {dragging && shiftCols !== 0 && (
-                    <text x={x + w + 6} y={y + 20} className="fill-blue-700 text-[13px] font-semibold">
+                    <text x={x + w + 6} y={y + 20} className="fill-blue-700 text-[14px] font-semibold">
                       {fmtDate(span.start)}〜{fmtDate(span.due)}
                     </text>
                   )}
