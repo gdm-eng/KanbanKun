@@ -3,17 +3,19 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   NO_GROUP_LABEL,
+  NO_PROJECT_CATEGORY_LABEL,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUSES,
   todayString,
   type Project,
+  type ProjectCategory,
   type ProjectStatus,
   type ProjectSummary,
   type DashboardData,
   type TemplateSummary,
 } from '@sps/shared';
-import { api, dateOrNull, get, useGroups } from '../api.ts';
-import { Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
+import { api, dateOrNull, get, numOrNull, useGroups, useProjectCategories } from '../api.ts';
+import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';
 import { CategoryHours, GroupStatus, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
 
@@ -82,7 +84,10 @@ export function ProjectsPage() {
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="td font-medium"><Link className="text-blue-700 hover:underline" to={`/projects/${p.id}`}>{p.name}</Link></td>
+                  <td className="td font-medium">
+                    <Link className="text-blue-700 hover:underline" to={`/projects/${p.id}`}>{p.name}</Link>
+                    {p.category_name && <span className="ml-2 font-normal"><CategoryChip name={p.category_name} color={p.category_color} /></span>}
+                  </td>
                   <td className="td">{PROJECT_STATUS_LABELS[p.status]}</td>
                   <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.start_date)} 〜 {fmtDate(p.end_date)}</td>
                   <td className="td"><ProgressBar value={p.progress} planned={p.planned_progress} /></td>
@@ -123,8 +128,10 @@ export function FromTemplateDialog({ onClose }: { onClose: () => void }) {
   const [templateId, setTemplateId] = useState('');
   const [name, setName] = useState('');
   const [start, setStart] = useState(todayString());
+  const [categoryId, setCategoryId] = useState('');
+  const projectCategories = useProjectCategories();
   const create = useMutation({
-    mutationFn: () => api<Project>('POST', `/templates/${templateId}/instantiate`, { name, start_date: start }),
+    mutationFn: () => api<Project>('POST', `/templates/${templateId}/instantiate`, { name, start_date: start, category_id: numOrNull(categoryId) }),
     onSuccess: (p) => {
       onClose();
       navigate(`/projects/${p.id}`);
@@ -146,7 +153,14 @@ export function FromTemplateDialog({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </Field>
-          <Field label="プロジェクト名"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <Field label="プロジェクト名"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+            </div>
+            <Field label="区分">
+              <ProjectCategorySelect value={categoryId} onChange={setCategoryId} options={projectCategories.data} />
+            </Field>
+          </div>
           <Field label="開始日（休日なら次の稼働日から）"><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
           <p className="text-xs text-slate-500">マイルストーン・タスクの日付は、開始日からの稼働日数で自動で入ります（土日・指定休日を除く）。担当者は作成後に設定してください。</p>
           <div className="flex gap-2">
@@ -159,6 +173,26 @@ export function FromTemplateDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** プロジェクト区分の選択。無効な区分は、いま設定されているものだけ出す */
+function ProjectCategorySelect({
+  value,
+  onChange,
+  current,
+  options,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  current?: number | null;
+  options: ProjectCategory[] | undefined;
+}) {
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{NO_PROJECT_CATEGORY_LABEL}</option>
+      {options?.filter((c) => c.active || c.id === current).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+    </select>
+  );
+}
+
 export function ProjectDialog({ project, onClose }: { project?: Project; onClose: () => void }) {
   const navigate = useNavigate();
   const [f, setF] = useState({
@@ -167,11 +201,13 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
     start_date: project?.start_date ?? '',
     end_date: project?.end_date ?? '',
     status: (project?.status ?? 'active') as ProjectStatus,
+    category_id: project?.category_id?.toString() ?? '',
   });
+  const projectCategories = useProjectCategories();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, start_date: dateOrNull(f.start_date), end_date: dateOrNull(f.end_date) };
+      const body = { ...f, start_date: dateOrNull(f.start_date), end_date: dateOrNull(f.end_date), category_id: numOrNull(f.category_id) };
       return project
         ? api<Project>('PUT', `/projects/${project.id}`, { ...body, version: project.version })
         : api<Project>('POST', '/projects', body);
@@ -185,7 +221,14 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
   return (
     <Modal title={project ? 'プロジェクトを編集' : 'プロジェクトを作成'} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="名前"><input className="input" value={f.name} onChange={set('name')} required autoFocus /></Field>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <Field label="名前"><input className="input" value={f.name} onChange={set('name')} required autoFocus /></Field>
+          </div>
+          <Field label="区分">
+            <ProjectCategorySelect value={f.category_id} onChange={(v) => setF((s) => ({ ...s, category_id: v }))} current={project?.category_id} options={projectCategories.data} />
+          </Field>
+        </div>
         <div className="grid grid-cols-3 gap-3">
           <Field label="開始日"><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
           <Field label="終了日"><input className="input" type="date" value={f.end_date} onChange={set('end_date')} min={f.start_date || undefined} /></Field>

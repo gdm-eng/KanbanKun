@@ -27,7 +27,15 @@ import { all, get, run, tx, type DB } from '../db.ts';
 import { HttpError, notFound, parse } from '../errors.ts';
 import { calendarOverrides, insert, queryTasks, TASK_SELECT, today, updateVersioned } from '../repo.ts';
 
-const PROJECT_SELECT = `SELECT p.*, uu.name AS updated_by_name FROM projects p LEFT JOIN users uu ON uu.id = p.updated_by`;
+const PROJECT_SELECT = `SELECT p.*, uu.name AS updated_by_name, pc.name AS category_name, pc.color AS category_color
+  FROM projects p LEFT JOIN users uu ON uu.id = p.updated_by LEFT JOIN project_categories pc ON pc.id = p.category_id`;
+
+/** 存在しないプロジェクト区分を指定されたら 400 */
+function checkProjectCategory(db: DB, id: number | null | undefined) {
+  if (id != null && !get(db, 'SELECT 1 FROM project_categories WHERE id = ?', id)) {
+    throw new HttpError(400, { error: 'プロジェクト区分が見つかりません', code: 'validation' });
+  }
+}
 const MILESTONE_SELECT = `SELECT m.*, uu.name AS updated_by_name FROM milestones m LEFT JOIN users uu ON uu.id = m.updated_by`;
 
 export function projectRoutes(db: DB) {
@@ -71,6 +79,7 @@ export function projectRoutes(db: DB) {
 
   app.post('/projects', async (c) => {
     const input = parse(projectCreateSchema, await c.req.json());
+    checkProjectCategory(db, input.category_id);
     const id = insert(db, 'projects', { ...input, updated_by: c.get('user').id });
     return c.json(get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id), 201);
   });
@@ -129,6 +138,7 @@ export function projectRoutes(db: DB) {
   app.put('/projects/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const { version, ...patch } = parse(projectUpdateSchema, await c.req.json());
+    checkProjectCategory(db, patch.category_id);
     updateVersioned(db, 'projects', id, version, patch, c.get('user').id);
     return c.json(get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id));
   });

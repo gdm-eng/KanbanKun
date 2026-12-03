@@ -62,9 +62,12 @@ export const categoryUpdateSchema = z.object({
   active: z.boolean().optional(),
 });
 
-// グループは業務区分と同じ形
+// グループ・プロジェクト区分は業務区分と同じ形
 export const groupSchema = categorySchema;
 export const groupUpdateSchema = categoryUpdateSchema;
+
+/** プロジェクト区分が未設定のときの表示 */
+export const NO_PROJECT_CATEGORY_LABEL = '区分なし';
 
 /** グループに属さない人・担当者のいないタスクの表示 */
 export const NO_GROUP_LABEL = 'グループなし';
@@ -76,6 +79,7 @@ export const projectCreateSchema = z.object({
   start_date: optDate,
   end_date: optDate,
   status: z.enum(PROJECT_STATUSES).default('active'),
+  category_id: z.number().int().nullable().optional(),
 });
 export const projectUpdateSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -83,6 +87,7 @@ export const projectUpdateSchema = z.object({
   start_date: optDate,
   end_date: optDate,
   status: z.enum(PROJECT_STATUSES).optional(),
+  category_id: z.number().int().nullable().optional(),
   version: z.number().int(),
 });
 
@@ -231,6 +236,7 @@ export const calendarOverrideSchema = z.object({
 export const instantiateProjectSchema = z.object({
   name: z.string().min(1).max(200),
   start_date: date,
+  category_id: z.number().int().nullable().optional(),
 });
 
 export const applyTaskSetSchema = z.object({

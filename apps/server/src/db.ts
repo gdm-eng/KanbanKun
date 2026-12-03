@@ -206,6 +206,19 @@ export const MIGRATIONS: string[] = [
     UPDATE tasks SET completed_at = CASE WHEN NEW.status = 'done' THEN datetime('now','localtime') END WHERE id = NEW.id;
   END;
   `,
+  // プロジェクト区分（開発・改造など）。業務区分（categories、タスクの分類）とは別のマスタ。
+  `
+  CREATE TABLE project_categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#64748b',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  INSERT INTO project_categories (name, color, sort_order) VALUES
+    ('開発', '#3b82f6', 1), ('改造', '#f59e0b', 2), ('その他', '#64748b', 3);
+  ALTER TABLE projects ADD COLUMN category_id INTEGER REFERENCES project_categories(id);
+  `,
 ];
 
 export function openDb(path: string): DB {

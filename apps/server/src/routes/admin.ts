@@ -27,7 +27,7 @@ function checkGroup(db: DB, groupId: number | null | undefined) {
   }
 }
 
-/** ユーザー・グループ・業務区分（参照は全員、変更は管理者のみ） */
+/** ユーザー・グループ・業務区分・プロジェクト区分（参照は全員、変更は管理者のみ） */
 export function adminRoutes(db: DB) {
   const app = new Hono<AuthEnv>();
 
@@ -109,33 +109,36 @@ export function adminRoutes(db: DB) {
     return c.json(toGroup(get(db, 'SELECT * FROM user_groups WHERE id = ?', id)!));
   });
 
-  app.get('/categories', (c) =>
-    c.json(all<Category & { active: unknown }>(db, 'SELECT * FROM categories ORDER BY sort_order, id').map(toCategory)),
-  );
+  /** 名前・色・並び順・有効の4項目だけのマスタ（業務区分・プロジェクト区分） */
+  const masterRoutes = (path: string, table: 'categories' | 'project_categories', label: string) => {
+    app.get(path, (c) => c.json(all<Category & { active: unknown }>(db, `SELECT * FROM ${table} ORDER BY sort_order, id`).map(toCategory)));
 
-  app.post('/categories', async (c) => {
-    requireAdmin(c.get('user'));
-    const input = parse(categorySchema, await c.req.json());
-    const id = insert(db, 'categories', input);
-    return c.json(toCategory(get(db, 'SELECT * FROM categories WHERE id = ?', id)!), 201);
-  });
+    app.post(path, async (c) => {
+      requireAdmin(c.get('user'));
+      const input = parse(categorySchema, await c.req.json());
+      const id = insert(db, table, input);
+      return c.json(toCategory(get(db, `SELECT * FROM ${table} WHERE id = ?`, id)!), 201);
+    });
 
-  app.put('/categories/:id', async (c) => {
-    requireAdmin(c.get('user'));
-    const id = Number(c.req.param('id'));
-    const input = parse(categoryUpdateSchema, await c.req.json());
-    if (!get(db, 'SELECT 1 FROM categories WHERE id = ?', id)) throw notFound('業務区分');
-    const keys = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
-    if (keys.length) {
-      run(
-        db,
-        `UPDATE categories SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
-        ...keys.map((k) => input[k as keyof typeof input]),
-        id,
-      );
-    }
-    return c.json(toCategory(get(db, 'SELECT * FROM categories WHERE id = ?', id)!));
-  });
+    app.put(`${path}/:id`, async (c) => {
+      requireAdmin(c.get('user'));
+      const id = Number(c.req.param('id'));
+      const input = parse(categoryUpdateSchema, await c.req.json());
+      if (!get(db, `SELECT 1 FROM ${table} WHERE id = ?`, id)) throw notFound(label);
+      const keys = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
+      if (keys.length) {
+        run(
+          db,
+          `UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+          ...keys.map((k) => input[k as keyof typeof input]),
+          id,
+        );
+      }
+      return c.json(toCategory(get(db, `SELECT * FROM ${table} WHERE id = ?`, id)!));
+    });
+  };
+  masterRoutes('/categories', 'categories', '業務区分');
+  masterRoutes('/project-categories', 'project_categories', 'プロジェクト区分');
 
   return app;
 }

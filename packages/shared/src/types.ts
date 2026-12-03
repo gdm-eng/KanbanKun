@@ -28,6 +28,9 @@ export interface Category {
   active: boolean;
 }
 
+/** プロジェクト区分（開発・改造など）。業務区分と同じ形の別マスタ */
+export type ProjectCategory = Category;
+
 export interface Audit {
   version: number;
   updated_by: number | null;
@@ -42,6 +45,10 @@ export interface Project extends Audit {
   start_date: string | null;
   end_date: string | null;
   status: ProjectStatus;
+  /** プロジェクト区分（開発・改造など）。未設定なら null */
+  category_id: number | null;
+  category_name?: string | null;
+  category_color?: string | null;
 }
 
 export interface ProjectSummary extends Project {

@@ -43,9 +43,10 @@ export function ProjectDetailPage() {
 
   return (
     <div>
-      <div className="mb-1 text-sm"><Link to="/" className="text-blue-700 hover:underline">プロジェクト</Link> /</div>
+      <div className="mb-1 text-sm"><Link to="/projects" className="text-blue-700 hover:underline">プロジェクト</Link> /</div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">{p.name}</h1>
+        <CategoryChip name={p.category_name} color={p.category_color} />
         <span className="text-sm text-slate-600">{PROJECT_STATUS_LABELS[p.status]}・{fmtDate(p.start_date)} 〜 {fmtDate(p.end_date)}</span>
         <ProgressBar value={p.progress} />
         <div className="ml-auto flex gap-2">

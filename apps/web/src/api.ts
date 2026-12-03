@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, Template, User } from '@sps/shared';
+import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, ProjectCategory, Template, User } from '@sps/shared';
 
 export class ApiErr extends Error {
   constructor(
@@ -33,6 +33,8 @@ export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => get<User>
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => get<User[]>('/users') });
 export const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: () => get<Group[]>('/groups') });
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/categories') });
+export const useProjectCategories = () =>
+  useQuery({ queryKey: ['project-categories'], queryFn: () => get<ProjectCategory[]>('/project-categories') });
 export const useTaskTemplates = () => useQuery({ queryKey: ['templates', 'tasks'], queryFn: () => get<Template[]>('/templates/tasks') });
 
 /** 指定休日・指定稼働日（件数は少ないので全件取る） */

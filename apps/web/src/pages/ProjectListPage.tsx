@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus, type ProjectSummary } from '@sps/shared';
-import { get } from '../api.ts';
-import { fmtDate, fmtH, Loading, ProgressBar } from '../components/ui.tsx';
+import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus, type ProjectSummary } from '@sps/shared';
+import { get, useProjectCategories } from '../api.ts';
+import { CategoryChip, fmtDate, fmtH, Loading, ProgressBar } from '../components/ui.tsx';
 import { ScheduleDiff } from '../components/Dashboard.tsx';
 import { FromTemplateDialog, ProjectDialog } from './ProjectsPage.tsx';
 
 /** 並べ替えられる列 */
-type SortKey = 'name' | 'status' | 'start_date' | 'end_date' | 'progress' | 'diff' | 'tasks' | 'overdue' | 'estimate_h' | 'actual_h' | 'updated_at';
+type SortKey = 'name' | 'category' | 'status' | 'start_date' | 'end_date' | 'progress' | 'diff' | 'tasks' | 'overdue' | 'estimate_h' | 'actual_h' | 'updated_at';
 
 /** 並べ替えに使う値。null は向きによらず末尾に置く */
-const sortValue: Record<SortKey, (p: ProjectSummary) => string | number | null> = {
+const sortValue: Record<SortKey, (p: ProjectSummary, categoryOrder: Map<number, number>) => string | number | null> = {
   name: (p) => p.name,
+  category: (p, order) => (p.category_id === null ? null : (order.get(p.category_id) ?? Infinity)),
   status: (p) => PROJECT_STATUSES.indexOf(p.status),
   start_date: (p) => p.start_date,
   end_date: (p) => p.end_date,
@@ -39,6 +40,10 @@ export function ProjectListPage() {
     setSearch(next, { replace: true });
   };
   const q = search.get('q') ?? '';
+  // 区分: 空はすべて、none は区分なし、数字はその区分
+  const categoryParam = search.get('category') ?? '';
+  const projectCategories = useProjectCategories();
+  const categoryOrder = new Map((projectCategories.data ?? []).map((c, i) => [c.id, i]));
   const statusParam = search.get('status');
   const statuses = new Set<ProjectStatus>(
     statusParam === null ? DEFAULT_STATUSES : (statusParam.split(',').filter((s) => (PROJECT_STATUSES as readonly string[]).includes(s)) as ProjectStatus[]),
@@ -66,10 +71,11 @@ export function ProjectListPage() {
   const value = sortValue[sortKey] ?? sortValue.start_date;
   const rows = (projects.data ?? [])
     .filter((p) => statuses.has(p.status))
+    .filter((p) => !categoryParam || (categoryParam === 'none' ? p.category_id === null : String(p.category_id) === categoryParam))
     .filter((p) => words.every((w) => `${p.name} ${p.description}`.toLowerCase().includes(w)))
     .sort((a, b) => {
-      const va = value(a);
-      const vb = value(b);
+      const va = value(a, categoryOrder);
+      const vb = value(b, categoryOrder);
       if (va === null || vb === null) return va === vb ? a.id - b.id : va === null ? 1 : -1;
       const c = typeof va === 'string' ? va.localeCompare(vb as string, 'ja') : va - (vb as number);
       return (desc ? -c : c) || a.id - b.id;
@@ -90,6 +96,11 @@ export function ProjectListPage() {
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">プロジェクト</h1>
         <input className="input w-60" placeholder="名前・説明で検索" value={q} onChange={(e) => update('q', e.target.value)} />
+        <select className="input w-auto" value={categoryParam} onChange={(e) => update('category', e.target.value)} aria-label="区分">
+          <option value="">全区分</option>
+          <option value="none">{NO_PROJECT_CATEGORY_LABEL}</option>
+          {projectCategories.data?.filter((c) => c.active || String(c.id) === categoryParam).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
         <div className="flex items-center gap-3 text-sm text-slate-600">
           {PROJECT_STATUSES.map((s) => (
             <label key={s} className="flex items-center gap-1">
@@ -109,6 +120,7 @@ export function ProjectListPage() {
               <thead>
                 <tr>
                   {th('name', 'プロジェクト')}
+                  {th('category', '区分')}
                   {th('status', '状態')}
                   {th('start_date', '開始')}
                   {th('end_date', '終了')}
@@ -128,6 +140,9 @@ export function ProjectListPage() {
                       <Link className="font-medium text-blue-700 hover:underline" to={`/projects/${p.id}`}>{p.name}</Link>
                       {p.description && <div className="truncate text-xs text-slate-500" title={p.description}>{p.description}</div>}
                     </td>
+                    <td className="td whitespace-nowrap">
+                      {p.category_name ? <CategoryChip name={p.category_name} color={p.category_color} /> : <span className="text-xs text-slate-400">—</span>}
+                    </td>
                     <td className="td whitespace-nowrap">{PROJECT_STATUS_LABELS[p.status]}</td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.start_date)}</td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.end_date)}</td>
@@ -144,7 +159,7 @@ export function ProjectListPage() {
                   </tr>
                 ))}
                 {rows.length === 0 && (
-                  <tr><td className="td text-center text-slate-400" colSpan={11}>条件に合うプロジェクトがありません</td></tr>
+                  <tr><td className="td text-center text-slate-400" colSpan={12}>条件に合うプロジェクトがありません</td></tr>
                 )}
               </tbody>
             </table>

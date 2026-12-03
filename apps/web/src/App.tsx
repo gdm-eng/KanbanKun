@@ -8,7 +8,7 @@ import { KanbanPage } from './pages/KanbanPage.tsx';
 import { MyWeekPage } from './pages/MyWeekPage.tsx';
 import { TemplatesPage } from './pages/TemplatesPage.tsx';
 import { UsersPage } from './pages/admin/UsersPage.tsx';
-import { CategoriesPage } from './pages/admin/CategoriesPage.tsx';
+import { CategoriesPage, ProjectCategoriesPage } from './pages/admin/CategoriesPage.tsx';
 import { GroupsPage } from './pages/admin/GroupsPage.tsx';
 import { AccountPage } from './pages/AccountPage.tsx';
 import { GanttPage } from './pages/GanttPage.tsx';
@@ -45,6 +45,7 @@ export function App() {
                 <NavLink to="/admin/users" className={subNavClass}>ユーザー</NavLink>
                 <NavLink to="/admin/groups" className={subNavClass}>グループ</NavLink>
                 <NavLink to="/admin/categories" className={subNavClass}>業務区分</NavLink>
+                <NavLink to="/admin/project-categories" className={subNavClass}>プロジェクト区分</NavLink>
                 <NavLink to="/admin/calendar" className={subNavClass}>休日</NavLink>
               </>
             )}
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/admin/users" element={<UsersPage />} />
           <Route path="/admin/groups" element={<GroupsPage />} />
           <Route path="/admin/categories" element={<CategoriesPage />} />
+          <Route path="/admin/project-categories" element={<ProjectCategoriesPage />} />
           <Route path="/admin/calendar" element={<CalendarPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="*" element={<p>ページが見つかりません</p>} />

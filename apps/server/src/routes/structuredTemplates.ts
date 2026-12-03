@@ -166,6 +166,9 @@ export function structuredTemplateRoutes(db: DB) {
     const tpl = load(Number(c.req.param('id')));
     if (tpl.kind !== 'project') throw new HttpError(400, { error: 'プロジェクトテンプレートではありません', code: 'validation' });
     const input = parse(instantiateProjectSchema, await c.req.json());
+    if (input.category_id != null && !get(db, 'SELECT 1 FROM project_categories WHERE id = ?', input.category_id)) {
+      throw new HttpError(400, { error: 'プロジェクト区分が見つかりません', code: 'validation' });
+    }
     const userId = c.get('user').id;
     const ov = calendarOverrides(db);
     const projectId = tx(db, () => {
@@ -173,6 +176,7 @@ export function structuredTemplateRoutes(db: DB) {
         name: input.name,
         description: tpl.description,
         start_date: addWorkdays(input.start_date, 0, ov),
+        category_id: input.category_id ?? null,
         updated_by: userId,
       });
       const msIds = new Map<string, number>();
