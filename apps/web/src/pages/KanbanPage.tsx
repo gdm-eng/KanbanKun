@@ -143,7 +143,7 @@ export function KanbanPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TaskRow | null>(null);
   // 新規作成ダイアログ。担当者のレーンから開いたときは、その人を担当者の初期値にする
-  const [creating, setCreating] = useState<{ assigneeId?: number | null } | null>(null);
+  const [creating, setCreating] = useState<{ assigneeId?: number | null; status?: TaskStatus } | null>(null);
   // ドラッグ中だけ使う並び（列・レーンをまたいだ途中経過を表示するため）
   const [dragCols, setDragCols] = useState<Columns | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -290,7 +290,15 @@ export function KanbanPage() {
         const id = containerId(lane.key, s);
         const ids = cols[id] ?? [];
         return (
-          <Column key={s} id={id} status={s} count={ids.length} ids={ids} withTitle={withTitle}>
+          <Column
+            key={s}
+            id={id}
+            status={s}
+            count={ids.length}
+            ids={ids}
+            withTitle={withTitle}
+            onAdd={() => setCreating({ status: s, ...(lane.assigneeId !== undefined ? { assigneeId: lane.assigneeId } : {}) })}
+          >
             {ids.map((tid) => {
               const t = byId.get(tid)!;
               return <Card key={tid} t={t} overdue={isOverdue(t, today)} onOpen={() => setEditing(t)} />;
@@ -360,24 +368,13 @@ export function KanbanPage() {
                   const isCollapsed = collapsed.has(l.key);
                   return (
                     <section key={l.key} className="rounded-lg border border-slate-200 bg-white p-2">
-                      <div className="mb-2 flex items-center gap-2">
-                        <button className="flex flex-1 items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
-                          <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
-                          <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
-                          <span className="font-semibold">{l.label}</span>
-                          {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
-                          <span className="text-xs text-slate-500">{count}件</span>
-                        </button>
-                        {l.assigneeId !== undefined && (
-                          <button
-                            className="btn btn-sm"
-                            title={l.assigneeId === null ? '担当者なしでタスクを追加' : `${l.label} さんのタスクを追加`}
-                            onClick={() => setCreating({ assigneeId: l.assigneeId })}
-                          >
-                            ＋ 追加
-                          </button>
-                        )}
-                      </div>
+                      <button className="mb-2 flex w-full items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
+                        <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
+                        <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
+                        <span className="font-semibold">{l.label}</span>
+                        {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
+                        <span className="text-xs text-slate-500">{count}件</span>
+                      </button>
                       {!isCollapsed && renderColumns(l, false)}
                     </section>
                   );
@@ -390,12 +387,29 @@ export function KanbanPage() {
         </DndContext>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
-      {creating && <TaskDialog defaultAssigneeId={creating.assigneeId} onClose={() => setCreating(null)} />}
+      {creating && <TaskDialog defaultAssigneeId={creating.assigneeId} defaultStatus={creating.status} onClose={() => setCreating(null)} />}
     </div>
   );
 }
 
-function Column({ id, status, count, ids, withTitle, children }: { id: string; status: TaskStatus; count: number; ids: number[]; withTitle: boolean; children: ReactNode }) {
+function Column({
+  id,
+  status,
+  count,
+  ids,
+  withTitle,
+  onAdd,
+  children,
+}: {
+  id: string;
+  status: TaskStatus;
+  count: number;
+  ids: number[];
+  withTitle: boolean;
+  /** この列（状態・担当者）でタスクを追加する */
+  onAdd: () => void;
+  children: ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <div
@@ -411,6 +425,12 @@ function Column({ id, status, count, ids, withTitle, children }: { id: string; s
       <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
         <div className="min-h-10 space-y-2">{children}</div>
       </SortableContext>
+      <button
+        className="mt-2 w-full rounded-md px-2 py-1 text-left text-xs text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+        onClick={onAdd}
+      >
+        ＋ 追加
+      </button>
     </div>
   );
 }

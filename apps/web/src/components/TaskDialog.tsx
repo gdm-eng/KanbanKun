@@ -25,10 +25,12 @@ interface Props {
   milestoneId?: number;
   /** 新規作成時の担当者の初期値（null は未割当） */
   defaultAssigneeId?: number | null;
+  /** 新規作成時の状態の初期値 */
+  defaultStatus?: TaskStatus;
   onClose: () => void;
 }
 
-export function TaskDialog({ task, milestoneId, defaultAssigneeId, onClose }: Props) {
+export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus, onClose }: Props) {
   const users = useUsers();
   const categories = useCategories();
   const templates = useTaskTemplates();
@@ -39,7 +41,7 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, onClose }: Pr
     kind: (task?.kind ?? 'work') as TaskKind,
     waiting_for: task?.waiting_for ?? '',
     category_id: task?.category_id?.toString() ?? '',
-    status: (task?.status ?? 'todo') as TaskStatus,
+    status: (task?.status ?? defaultStatus ?? 'todo') as TaskStatus,
     assignee_id: (task ? task.assignee_id : defaultAssigneeId)?.toString() ?? '',
     start_date: task?.start_date ?? '',
     due_date: task?.due_date ?? '',
