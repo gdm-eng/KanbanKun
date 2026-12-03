@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { addDays, NO_PROJECT_LABEL, dayOfWeek, startOfWeek, todayString, type TaskRow, type WorkLog } from '@sps/shared';
 import { api, get, useMe } from '../api.ts';
@@ -48,7 +48,7 @@ export function MyWeekPage() {
         <button className="btn btn-sm" onClick={() => setWeek(addDays(week, 7))}>次週 ▶</button>
         <button className="btn btn-sm" onClick={() => setWeek(startOfWeek(todayString()))}>今週</button>
       </div>
-      <p className="mb-3 text-sm text-slate-600">セルに時間を入れて、欄の外をクリックすると保存されます。空にすると削除されます。</p>
+      <p className="mb-3 text-sm text-slate-600">セルに時間を入れて、欄の外をクリックすると保存されます。空にすると削除されます。セルを選んでホイールを回すと{WHEEL_STEP_H}時間ずつ増減します。</p>
       <Loading q={logs} />
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[900px]">
@@ -102,8 +102,38 @@ export function MyWeekPage() {
   );
 }
 
+/** ホイール1目盛りで増減する時間 */
+const WHEEL_STEP_H = 0.25;
+
 function HourCell({ taskId, date, saved }: { taskId: number; date: string; saved: number | undefined }) {
   const [v, setV] = useState(saved?.toString() ?? '');
+  // 選択中のセルの上でホイールを回すと、WHEEL_STEP_H 時間ずつ増減する（上で増、下で減）。
+  // 選択していないセルではふつうにページがスクロールする。
+  // React の onWheel は preventDefault できない（passive）ので、直接登録する。
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // タッチパッドは細かい量で何度も届くので、ためてから1目盛りとして扱う
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (document.activeElement !== el || e.deltaY === 0) return;
+      e.preventDefault();
+      acc += e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY : e.deltaY * 100;
+      if (Math.abs(acc) < 50) return;
+      // ふつうのマウスは1目盛り約100。まとめて届いたときはその分だけ動かす
+      const delta = Math.sign(-acc) * Math.max(1, Math.round(Math.abs(acc) / 100)) * WHEEL_STEP_H;
+      acc = 0;
+      setV((cur) => {
+        const n = cur.trim() === '' ? 0 : Number(cur);
+        const base = Number.isNaN(n) ? 0 : n;
+        const next = Math.min(24, Math.max(0, Math.round((base + delta) / WHEEL_STEP_H) * WHEEL_STEP_H));
+        return next === 0 ? '' : String(next);
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
   const save = useMutation({ mutationFn: (hours: number) => api('PUT', '/worklogs', { task_id: taskId, work_date: date, hours }) });
   const commit = () => {
     const hours = v.trim() === '' ? 0 : Number(v);
@@ -116,6 +146,7 @@ function HourCell({ taskId, date, saved }: { taskId: number; date: string; saved
   };
   return (
     <input
+      ref={ref}
       className={`input text-center tabular-nums ${save.isPending ? 'bg-blue-50' : ''}`}
       inputMode="decimal"
       value={v}
