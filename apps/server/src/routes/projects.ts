@@ -171,7 +171,8 @@ export function projectRoutes(db: DB) {
    * タスク一覧（プロジェクト横断）。クエリ:
    * project_id, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
    * group_id（担当者の所属グループ。none でグループなし）,
-   * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）
+   * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）,
+   * done_since（完了タスクはこの日以降に完了したものだけ）
    */
   app.get('/tasks', (c) => c.json(queryTasks(db, c.req.query())));
 

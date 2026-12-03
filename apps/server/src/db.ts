@@ -194,6 +194,18 @@ export const MIGRATIONS: string[] = [
   );
   ALTER TABLE users ADD COLUMN group_id INTEGER REFERENCES user_groups(id);
   `,
+  // タスクを完了にした日時（カンバンで古い完了タスクを隠すため）。完了以外に戻したら NULL。
+  // どの経路で状態を変えても記録されるよう、トリガーで付ける。既存の完了タスクは最終更新日時を入れておく。
+  `
+  ALTER TABLE tasks ADD COLUMN completed_at TEXT;
+  UPDATE tasks SET completed_at = updated_at WHERE status = 'done';
+  CREATE TRIGGER tasks_completed_at_insert AFTER INSERT ON tasks WHEN NEW.status = 'done' AND NEW.completed_at IS NULL BEGIN
+    UPDATE tasks SET completed_at = datetime('now','localtime') WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER tasks_completed_at_update AFTER UPDATE OF status ON tasks WHEN NEW.status IS NOT OLD.status BEGIN
+    UPDATE tasks SET completed_at = CASE WHEN NEW.status = 'done' THEN datetime('now','localtime') END WHERE id = NEW.id;
+  END;
+  `,
 ];
 
 export function openDb(path: string): DB {

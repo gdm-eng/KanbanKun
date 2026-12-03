@@ -80,6 +80,8 @@ export interface Task extends Audit {
   sort_order: number;
   /** カンバンの列内の並び順（プロジェクト横断。小さいほど上） */
   kanban_rank: number;
+  /** 完了にした日時（'YYYY-MM-DD HH:MM:SS'、サーバーの現地時刻）。完了でなければ null */
+  completed_at: string | null;
   actual_h: number;
 }
 

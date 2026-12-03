@@ -15,6 +15,7 @@ import {
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  addDays,
   isOverdue,
   NO_GROUP_LABEL,
   NO_PROJECT_LABEL,
@@ -120,6 +121,32 @@ function useShowEmptyLanes() {
   return [show, change] as const;
 }
 
+/** 完了列に出す期間（完了してからの日数）。0 はすべて */
+const DONE_DAYS_OPTIONS = [7, 14, 30, 0] as const;
+const DONE_DAYS_KEY = 'kanbanDoneDays';
+const DEFAULT_DONE_DAYS = 14;
+
+/** 完了から何日までのタスクを出すか。ブラウザに覚えておく */
+function useDoneDays() {
+  const [days, setDays] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem(DONE_DAYS_KEY) ?? DEFAULT_DONE_DAYS);
+      return (DONE_DAYS_OPTIONS as readonly number[]).includes(v) ? v : DEFAULT_DONE_DAYS;
+    } catch {
+      return DEFAULT_DONE_DAYS;
+    }
+  });
+  const change = (v: number) => {
+    setDays(v);
+    try {
+      localStorage.setItem(DONE_DAYS_KEY, String(v));
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
+  return [days, change] as const;
+}
+
 interface MoveVars {
   t: TaskRow;
   status: TaskStatus;
@@ -131,9 +158,12 @@ interface MoveVars {
 
 export function KanbanPage() {
   const { params } = useTaskFilters();
+  const [doneDays, setDoneDays] = useDoneDays();
   // カンバンでは状態の絞り込みは使わない（列そのものが状態）
   const q = new URLSearchParams(params);
   q.delete('status');
+  // 完了列には、完了から doneDays 日以内のものだけ出す
+  if (doneDays > 0) q.set('done_since', addDays(todayString(), -doneDays));
   const key = ['tasks', 'kanban', q.toString()];
   const tasks = useQuery({ queryKey: key, queryFn: () => get<TaskRow[]>(`/tasks?${q}`) });
   const users = useUsers();
@@ -315,6 +345,14 @@ export function KanbanPage() {
         <h1 className="text-lg font-bold">カンバン</h1>
         <button className="btn btn-primary btn-sm" onClick={() => setCreating({})}>＋ タスクを追加</button>
         <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+          <label className="mr-2 flex items-center gap-1" title="これより前に完了したタスクは表示しません">
+            完了したタスク
+            <select className="input w-auto py-0.5" value={doneDays} onChange={(e) => setDoneDays(Number(e.target.value))}>
+              {DONE_DAYS_OPTIONS.map((d) => (
+                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `${d}日以内を表示`}</option>
+              ))}
+            </select>
+          </label>
           {laneMode === 'person' && (
             <label className="mr-2 flex items-center gap-1">
               <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
