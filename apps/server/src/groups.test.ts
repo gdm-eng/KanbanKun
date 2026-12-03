@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { todayString } from '@sps/shared';
 import { createApp } from './app.ts';
 import { clearAuthCache, hashPassword } from './auth.ts';
 import { openDb, run, type DB } from './db.ts';
@@ -97,5 +98,43 @@ describe('カンバンで担当者のレーンをまたぐ移動', () => {
     expect(unassign.body.assignee_id).toBeNull();
 
     expect((await call('POST', `/api/tasks/${t.id}/kanban-move`, { status: 'done', prev_id: null, next_id: null, version: unassign.body.version, assignee_id: 999 })).status).toBe(400);
+  });
+});
+
+describe('ダッシュボードのグループ別', () => {
+  it('group_id で絞り込み、groups に全グループの状況を返す', async () => {
+    const g = (await call('POST', '/api/groups', { name: '開発課', color: '#2563eb' })).body;
+    const users = (await call('GET', '/api/users')).body as { id: number; login_id: string }[];
+    const alice = users.find((u) => u.login_id === 'alice')!;
+    const admin = users.find((u) => u.login_id === 'admin')!;
+    await call('PUT', `/api/users/${alice.id}`, { group_id: g.id });
+    const p = (await call('POST', '/api/projects', { name: 'P' })).body;
+    const m = (await call('POST', `/api/projects/${p.id}/milestones`, { name: 'M' })).body;
+    const a1 = (await call('POST', `/api/milestones/${m.id}/tasks`, { name: 'A1', assignee_id: alice.id, estimate_h: 5, due_date: '2000-01-01' })).body;
+    await call('POST', `/api/milestones/${m.id}/tasks`, { name: 'B1', assignee_id: admin.id, estimate_h: 3 });
+    await call('POST', '/api/tasks', { name: 'U1', estimate_h: 2 });
+    await call('PUT', '/api/worklogs', { task_id: a1.id, work_date: todayString(), hours: 1.5 }, ALICE);
+
+    const all = (await call('GET', '/api/dashboard')).body;
+    expect(all.project_ids).toBeNull();
+    expect(all.overdue_tasks).toHaveLength(1);
+    const byKey = Object.fromEntries(all.groups.map((x: { key: string }) => [x.key, x]));
+    expect(byKey[`g${g.id}`]).toMatchObject({ name: '開発課', member_count: 1, open_count: 1, overdue_count: 1, open_estimate_h: 5 });
+    expect(byKey.none).toMatchObject({ member_count: 1, open_count: 1, open_estimate_h: 3 });
+    expect(byKey[`g${g.id}`].week_actual_h).toBe(1.5);
+    expect(byKey.unassigned).toMatchObject({ member_count: 0, open_count: 1, open_estimate_h: 2 });
+
+    const dev = (await call('GET', `/api/dashboard?group_id=${g.id}`)).body;
+    expect(dev.project_ids).toEqual([p.id]);
+    expect(dev.overdue_tasks.map((t: { name: string }) => t.name)).toEqual(['A1']);
+    expect(dev.categories[0]).toMatchObject({ task_count: 1, estimate_h: 5 });
+    expect(dev.week_actual_h).toBe(1.5);
+    // 絞り込んでも groups は全グループ分
+    expect(dev.groups).toHaveLength(3);
+
+    const none = (await call('GET', '/api/dashboard?group_id=none')).body;
+    expect(none.overdue_tasks).toHaveLength(0);
+    expect(none.categories[0]).toMatchObject({ task_count: 2, estimate_h: 5 });
+    expect(none.week_actual_h).toBe(0);
   });
 });

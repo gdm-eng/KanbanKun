@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  NO_GROUP_LABEL,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUSES,
   todayString,
@@ -11,20 +12,37 @@ import {
   type DashboardData,
   type TemplateSummary,
 } from '@sps/shared';
-import { api, dateOrNull, get } from '../api.ts';
+import { api, dateOrNull, get, useGroups } from '../api.ts';
 import { Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';
-import { CategoryHours, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
+import { CategoryHours, GroupStatus, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
 
 export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
-  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: () => get<DashboardData>('/dashboard') });
+  // グループの絞り込みは URL に持つ（その状態のまま共有できるように）
+  const [search, setSearch] = useSearchParams();
+  const groupId = search.get('group_id') ?? '';
+  const setGroupId = (v: string) => {
+    const next = new URLSearchParams(search);
+    if (v) next.set('group_id', v);
+    else next.delete('group_id');
+    setSearch(next, { replace: true });
+  };
+  const groups = useGroups();
+  const groupName = !groupId ? null : groupId === 'none' ? NO_GROUP_LABEL : (groups.data?.find((g) => g.id === Number(groupId))?.name ?? '');
+  const dashboard = useQuery({
+    queryKey: ['dashboard', groupId],
+    queryFn: () => get<DashboardData>(`/dashboard${groupId ? `?group_id=${groupId}` : ''}`),
+  });
   const [showClosed, setShowClosed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [fromTemplate, setFromTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const rows = projects.data?.filter((p) => showClosed || p.status !== 'closed') ?? [];
+  // グループで絞り込んだときは、そのグループの人が担当するタスクのあるプロジェクトだけ
+  const groupProjects = dashboard.data?.project_ids ? new Set(dashboard.data.project_ids) : null;
+  const inGroup = (p: ProjectSummary) => !groupProjects || groupProjects.has(p.id);
+  const rows = projects.data?.filter((p) => (showClosed || p.status !== 'closed') && inGroup(p)) ?? [];
 
   return (
     <div>
@@ -33,12 +51,22 @@ export function ProjectsPage() {
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 完了したものも表示
         </label>
+        <select className="input w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="グループ">
+          <option value="">全グループ</option>
+          <option value="none">{NO_GROUP_LABEL}（未割当を含む）</option>
+          {groups.data?.filter((g) => g.active || String(g.id) === groupId).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
         <button className="btn ml-auto" onClick={() => setExporting(true)}>Excel出力</button>
         <button className="btn" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
         <button className="btn btn-primary" onClick={() => setCreating(true)}>＋ プロジェクト</button>
       </div>
       <Loading q={projects} />
-      {projects.data && dashboard.data && <KpiTiles projects={projects.data} data={dashboard.data} />}
+      {projects.data && dashboard.data && <KpiTiles projects={projects.data.filter(inGroup)} data={dashboard.data} groupName={groupName} />}
+      {groupName && (
+        <p className="mb-2 text-xs text-slate-500">
+          「{groupName}」の人が担当するタスクで集計しています。プロジェクトの進捗・工数の列はプロジェクト全体の値です。
+        </p>
+      )}
       {projects.data && (
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[900px]">
@@ -75,6 +103,9 @@ export function ProjectsPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {dashboard.data && dashboard.data.groups.length > 0 && (
+        <GroupStatus data={dashboard.data} selected={groupId} onSelect={(k) => setGroupId(k === groupId ? '' : k)} />
       )}
       {dashboard.data && (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

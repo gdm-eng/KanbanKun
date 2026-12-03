@@ -208,8 +208,31 @@ export interface DashboardData {
     open_tasks: number;
   }[];
   overdue_tasks: TaskRow[];
-  /** 今週（月〜日）の実績工数の合計 */
+  /** 今週（月〜日）の実績工数の合計（グループで絞り込んだときは、そのグループの人が記録した分） */
   week_actual_h: number;
+  /** グループ別の状況（絞り込みに関係なく全グループ分。グループなし・未割当を含む） */
+  groups: DashboardGroup[];
+  /** グループで絞り込んだとき、そのグループの人が担当するタスクのあるプロジェクト。絞り込んでいなければ null */
+  project_ids: number[] | null;
+}
+
+export interface DashboardGroup {
+  /** 'g<ID>' / 'none'（グループなしの人）/ 'unassigned'（担当者なし） */
+  key: string;
+  group_id: number | null;
+  name: string;
+  color: string | null;
+  /** 有効なメンバーの数（未割当は 0） */
+  member_count: number;
+  /** 未完了のタスク（作業＋待ち） */
+  open_count: number;
+  overdue_count: number;
+  /** 未完了の作業タスクの予定工数 */
+  open_estimate_h: number;
+  /** 今週の実績工数（メンバーが記録した分） */
+  week_actual_h: number;
+  /** 今週の稼働上限（メンバーの稼働上限/日 × 今週の稼働日数） */
+  week_capacity_h: number;
 }
 
 export interface ApiError {

@@ -30,7 +30,7 @@ function Tile({ label, value, sub, alert }: { label: string; value: string; sub?
   );
 }
 
-export function KpiTiles({ projects, data }: { projects: ProjectSummary[]; data: DashboardData }) {
+export function KpiTiles({ projects, data, groupName }: { projects: ProjectSummary[]; data: DashboardData; groupName?: string | null }) {
   const active = projects.filter((p) => p.status === 'active');
   const behind = active.filter(isBehind);
   return (
@@ -38,8 +38,71 @@ export function KpiTiles({ projects, data }: { projects: ProjectSummary[]; data:
       <Tile label="進行中のプロジェクト" value={`${active.length}`} sub={`保留 ${projects.filter((p) => p.status === 'on_hold').length}件`} />
       <Tile label="予定より遅れているプロジェクト" value={`${behind.length}`} sub="予定進捗より10ポイント以上遅れ" alert={behind.length > 0} />
       <Tile label="期限を過ぎた未完了タスク" value={`${data.overdue_tasks.length}`} sub="待ちタスクを含む" alert={data.overdue_tasks.length > 0} />
-      <Tile label="今週の実績工数（全員）" value={fmtH(data.week_actual_h)} />
+      <Tile label={`今週の実績工数（${groupName ?? '全員'}）`} value={fmtH(data.week_actual_h)} />
     </div>
+  );
+}
+
+/**
+ * グループ別の状況。行をクリックするとそのグループで絞り込む（もう一度で解除）。
+ * selected は絞り込み中の group_id（'none' はグループなし・未割当）
+ */
+export function GroupStatus({ data, selected, onSelect }: { data: DashboardData; selected: string; onSelect: (groupId: string) => void }) {
+  return (
+    <section className="card mt-4 overflow-x-auto p-4">
+      <h2 className="mb-2 font-semibold">グループ別の状況</h2>
+      <table className="w-full min-w-[700px]">
+        <thead>
+          <tr>
+            <th className="th">グループ</th>
+            <th className="th text-right">メンバー</th>
+            <th className="th text-right">未完了タスク</th>
+            <th className="th text-right">期限超過</th>
+            <th className="th text-right">残りの予定工数</th>
+            <th className="th">今週の実績 / 稼働上限</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.groups.map((g) => {
+            // 未割当は「グループなし」の絞り込みに含まれる
+            const id = g.group_id === null ? 'none' : String(g.group_id);
+            const active = selected === id;
+            const ratio = g.week_capacity_h > 0 ? g.week_actual_h / g.week_capacity_h : 0;
+            return (
+              <tr key={g.key} className={`cursor-pointer ${active ? 'bg-blue-50' : 'hover:bg-slate-50'}`} onClick={() => onSelect(id)}>
+                <td className="td">
+                  <span className="flex items-center gap-2 font-medium">
+                    <span className="inline-block h-3 w-3 rounded-full" style={{ background: g.color ?? '#cbd5e1' }} />
+                    {g.name}
+                  </span>
+                </td>
+                <td className="td text-right tabular-nums">{g.key === 'unassigned' ? '—' : `${g.member_count}人`}</td>
+                <td className="td text-right tabular-nums">{g.open_count}</td>
+                <td className="td text-right tabular-nums" style={g.overdue_count ? { color: VIZ.critical, fontWeight: 600 } : undefined}>
+                  {g.overdue_count || <span className="text-slate-400">0</span>}
+                </td>
+                <td className="td text-right tabular-nums">{fmtH(g.open_estimate_h)}</td>
+                <td className="td">
+                  {g.week_capacity_h > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 w-28 overflow-hidden rounded bg-slate-100" title={`${Math.round(ratio * 100)}%`}>
+                        <div className="h-full rounded" style={{ width: `${Math.min(1, ratio) * 100}%`, background: VIZ.series2 }} />
+                      </div>
+                      <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">
+                        {fmtH(g.week_actual_h)} / {fmtH(g.week_capacity_h)}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-slate-500">行をクリックすると、そのグループで絞り込みます（もう一度クリックで解除）。タスクのグループは担当者の今の所属で決まります。</p>
+    </section>
   );
 }
 
