@@ -124,7 +124,7 @@ function useShowEmptyLanes() {
 /** 完了列に出す期間（完了してからの日数）。0 はすべて */
 const DONE_DAYS_OPTIONS = [7, 14, 30, 0] as const;
 const DONE_DAYS_KEY = 'kanbanDoneDays';
-const DEFAULT_DONE_DAYS = 14;
+const DEFAULT_DONE_DAYS = 7;
 
 /** 完了から何日までのタスクを出すか。ブラウザに覚えておく */
 function useDoneDays() {
