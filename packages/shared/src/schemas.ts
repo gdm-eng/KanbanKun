@@ -22,6 +22,9 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
 export const TASK_KINDS = ['work', 'wait'] as const;
 export const TASK_KIND_LABELS = { work: '作業', wait: '待ち' } as const;
+
+/** プロジェクトに属さないタスクの、プロジェクト欄の表示 */
+export const NO_PROJECT_LABEL = 'プロジェクトなし';
 export type TaskKind = (typeof TASK_KINDS)[number];
 
 export const userCreateSchema = z.object({

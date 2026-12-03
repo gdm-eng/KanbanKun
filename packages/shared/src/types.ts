@@ -53,7 +53,8 @@ export interface Milestone extends Audit {
 
 export interface Task extends Audit {
   id: number;
-  milestone_id: number;
+  /** null ならプロジェクトに属さないタスク */
+  milestone_id: number | null;
   kind: TaskKind;
   waiting_for: string;
   name: string;
@@ -73,9 +74,10 @@ export interface Task extends Audit {
 
 /** 一覧・カンバン用（プロジェクト名などを含む） */
 export interface TaskRow extends Task {
-  project_id: number;
-  project_name: string;
-  milestone_name: string;
+  /** プロジェクトに属さないタスクでは null */
+  project_id: number | null;
+  project_name: string | null;
+  milestone_name: string | null;
   assignee_name: string | null;
   category_name: string | null;
   category_color: string | null;
@@ -119,8 +121,8 @@ export interface WorkLog {
   user_id: number;
   user_name?: string;
   task_name?: string;
-  project_id?: number;
-  project_name?: string;
+  project_id?: number | null;
+  project_name?: string | null;
   work_date: string;
   hours: number;
   note: string;

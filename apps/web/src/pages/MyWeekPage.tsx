@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { addDays, dayOfWeek, startOfWeek, todayString, type TaskRow, type WorkLog } from '@sps/shared';
+import { addDays, NO_PROJECT_LABEL, dayOfWeek, startOfWeek, todayString, type TaskRow, type WorkLog } from '@sps/shared';
 import { api, get, useMe } from '../api.ts';
 import { fmtDate, fmtH, Loading } from '../components/ui.tsx';
 
@@ -31,9 +31,9 @@ export function MyWeekPage() {
 
   // 行: 自分の未完了タスク ＋ この週に記録があるタスク（他人のタスクや完了済みも含む）
   const rows = new Map<number, Row>();
-  for (const t of myTasks.data ?? []) rows.set(t.id, { task_id: t.id, task_name: t.name, project_name: t.project_name });
+  for (const t of myTasks.data ?? []) rows.set(t.id, { task_id: t.id, task_name: t.name, project_name: t.project_name ?? NO_PROJECT_LABEL });
   for (const l of logs.data ?? []) {
-    if (!rows.has(l.task_id)) rows.set(l.task_id, { task_id: l.task_id, task_name: l.task_name ?? '', project_name: l.project_name ?? '' });
+    if (!rows.has(l.task_id)) rows.set(l.task_id, { task_id: l.task_id, task_name: l.task_name ?? '', project_name: l.project_name ?? NO_PROJECT_LABEL });
   }
   const logMap = new Map((logs.data ?? []).map((l) => [`${l.task_id}|${l.work_date}`, l.hours]));
   const dayTotal = (d: string) => (logs.data ?? []).filter((l) => l.work_date === d).reduce((s, l) => s + l.hours, 0);

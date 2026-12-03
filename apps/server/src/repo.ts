@@ -58,17 +58,18 @@ export const TASK_SELECT = `
 
 /**
  * タスク一覧（プロジェクト横断）。一覧画面と Excel 出力で共通。クエリ:
- * project_id, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
+ * project_id（none でプロジェクトなし）, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
  * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）
  */
 export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskRow[] {
   const where: string[] = [];
   const params: unknown[] = [];
-  if (q.project_id) {
+  if (q.project_id === 'none') where.push('t.milestone_id IS NULL');
+  else if (q.project_id) {
     where.push('m.project_id = ?');
     params.push(Number(q.project_id));
   } else if (q.include_closed !== '1') {
-    where.push("p.status <> 'closed'");
+    where.push("(p.id IS NULL OR p.status <> 'closed')");
   }
   if (q.assignee_id === 'none') where.push('t.assignee_id IS NULL');
   else if (q.assignee_id) {
@@ -109,8 +110,8 @@ export const TASK_ROW_SELECT = `
     m.project_id, m.name AS milestone_name, p.name AS project_name,
     a.name AS assignee_name, c.name AS category_name, c.color AS category_color
   FROM tasks t
-  JOIN milestones m ON m.id = t.milestone_id
-  JOIN projects p ON p.id = m.project_id
+  LEFT JOIN milestones m ON m.id = t.milestone_id
+  LEFT JOIN projects p ON p.id = m.project_id
   LEFT JOIN users a ON a.id = t.assignee_id
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN users uu ON uu.id = t.updated_by

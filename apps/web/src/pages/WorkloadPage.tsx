@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   addDays,
+  NO_PROJECT_LABEL,
   computeWorkload,
   makeBuckets,
   startOfWeek,
@@ -209,8 +210,8 @@ export function WorkloadPage() {
                 return (
                   <tr key={id}>
                     <td className="td">
-                      <Link className="text-blue-700 hover:underline" to={`/projects/${t.project_id}`}>{t.name}</Link>
-                      <div className="text-xs text-slate-500">{t.project_name}</div>
+                      {t.project_id === null ? t.name : <Link className="text-blue-700 hover:underline" to={`/projects/${t.project_id}`}>{t.name}</Link>}
+                      <div className="text-xs text-slate-500">{t.project_name ?? NO_PROJECT_LABEL}</div>
                     </td>
                     <td className="td whitespace-nowrap text-xs tabular-nums text-slate-600">{fmtDate(t.start_date)}〜{fmtDate(t.due_date)}</td>
                     <td className="td text-right tabular-nums">{fmtH(hours)}</td>

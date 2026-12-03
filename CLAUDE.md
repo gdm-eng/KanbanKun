@@ -40,7 +40,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **楽観ロック:** `projects`・`milestones`・`tasks` には `version`・`updated_by`・`updated_at` がある。更新は `repo.ts` の `updateVersioned()` を通し、クライアントは読み込んだときの `version` を送る。一致しなければ 409（`code: 'conflict'`）を返す。画面側は `main.tsx` の `MutationCache` がまとめて処理する。保存に失敗したら alert を出し、衝突なら全データを取り直し、保存に成功したら全クエリを無効化する。各画面で個別に無効化を書く必要はない。
 - **Zod 4 の落とし穴:** 更新用スキーマは、デフォルト値なしで項目を1つずつ書く。作成用スキーマから `.partial()` で作ってはいけない。zod 4 は optional の中でも `.default()` を適用するため、送られていない項目がデフォルト値で上書きされてしまう。
 - **日付:** どこでも `'YYYY-MM-DD'` の文字列で扱い、計算は `calendar.ts` が UTC で行う。稼働日は「土日休み」を基本とし、`calendar_overrides` テーブル（`holiday` / `workday`）で上書きする。祝日は内蔵しない。
-- **マイグレーション:** `db.ts` の `MIGRATIONS` 配列に追記していく方式で、適用済みの番号は `PRAGMA user_version` に持つ。新しい要素を末尾に足すだけにし、既存の要素は変更しない。
+- **マイグレーション:** `db.ts` の `MIGRATIONS` 配列に追記していく方式で、適用済みの番号は `PRAGMA user_version` に持つ。新しい要素を末尾に足すだけにし、既存の要素は変更しない。マイグレーション中は外部キーを止めている（テーブルを作り直すときに `DROP TABLE` で参照元が消えないように）。適用後に `foreign_key_check` で確かめる。
 - **タスク種別:** `work`（作業）と `wait`（納入待ちなどの待ち）。待ちタスクは `estimate_h` を持たず、進捗率の集計と負荷からは除外する。ただし期限超過には数え、依存関係も設定できる。
 - **進捗率:** マイルストーン・プロジェクトの進捗率は、作業タスクの予定工数による加重平均（工数がなければ単純平均）。`done` は100%として扱う。「予定より遅れ」は 進捗率 + 10 < 予定進捗 のとき。予定進捗 ＝ 経過した稼働日 ÷ 全稼働日。
 - **依存関係:** 終了→開始。同じプロジェクト内のタスク同士だけで、循環はサーバー側で拒否する（`wouldCreateCycle`）。日程が依存に反する場合（後続の開始日が先行の期限以前）は警告を出すだけで、保存は止めない。
@@ -48,6 +48,7 @@ npm workspaces のモノレポで、すべて TypeScript。
   - `kind='task'`（単体のタスク雛形）: `routes/templates.ts`、`/api/templates/tasks`。
   - `kind='project' | 'task_set'`: `routes/structuredTemplates.ts`。マイルストーンとタスクを、基準日からの **稼働日** 数（`offset_days`/`duration_days`）で保存する。API 上は key で識別する（保存済みは `m<ID>` / `t<ID>`、新規は任意の文字列）。保存するたびに中身を丸ごと書き直す。テンプレートを使うときは `resolveRelativeDates` で休日を避けて日付を決める。
 - **タスク一覧の絞り込み:** `repo.ts` の `queryTasks` を、`GET /api/tasks` と Excel 出力の両方で使う。画面側は絞り込み条件を URL のクエリに持つ（`useTaskFilters`）。`project_id` か `include_closed=1` を指定しない限り、完了したプロジェクトは除外する。
+- **プロジェクトなしのタスク:** `tasks.milestone_id` は NULL を許す（カンバンから `POST /api/tasks` で作る）。タスクから milestones・projects へは必ず `LEFT JOIN` し、`TaskRow.project_id` などが null になる前提で書く。`project_id=none` で絞り込める。依存関係は設定できない。
 - **負荷ヒートマップ:** 画面側で shared の `computeWorkload` を使って計算する。予定工数を開始日〜期限の稼働日に均等に割り振り、週または月ごとに集計して、`daily_capacity_h × 稼働日数` と比べる。
 
 ### ビルドの注意点

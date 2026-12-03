@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { isOverdue, todayString, type TaskRow } from '@sps/shared';
+import { isOverdue, NO_PROJECT_LABEL, todayString, type TaskRow } from '@sps/shared';
 import { get } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { exportUrl } from '../components/ExportDialog.tsx';
@@ -46,8 +46,14 @@ export function TasksPage() {
                 {tasks.data.map((t) => (
                   <tr key={t.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setEditing(t)}>
                     <td className="td text-slate-600">
-                      <Link to={`/projects/${t.project_id}`} className="text-blue-700 hover:underline" onClick={(e) => e.stopPropagation()}>{t.project_name}</Link>
-                      <span className="text-slate-400"> / </span>{t.milestone_name}
+                      {t.project_id === null ? (
+                        <span className="text-slate-400">{NO_PROJECT_LABEL}</span>
+                      ) : (
+                        <>
+                          <Link to={`/projects/${t.project_id}`} className="text-blue-700 hover:underline" onClick={(e) => e.stopPropagation()}>{t.project_name}</Link>
+                          <span className="text-slate-400"> / </span>{t.milestone_name}
+                        </>
+                      )}
                     </td>
                     <td className="td">
                       <span className="flex items-center gap-1.5">{t.kind === 'wait' && <WaitBadge />}{t.name}</span>

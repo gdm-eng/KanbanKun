@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  NO_PROJECT_LABEL,
   TASK_KIND_LABELS,
   TASK_KINDS,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   todayString,
+  type ProjectDetail,
+  type ProjectSummary,
   type Task,
   type TaskDependencyInfo,
   type TaskKind,
@@ -18,7 +21,7 @@ import { Field, fmtH, Modal } from './ui.tsx';
 interface Props {
   /** 編集するタスク。なければ新規作成 */
   task?: Task;
-  /** 新規作成時の追加先 */
+  /** 新規作成時の追加先。なければ「所属」欄で選ぶ（既定はプロジェクトなし） */
   milestoneId?: number;
   onClose: () => void;
 }
@@ -41,6 +44,22 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
     progress: task?.progress?.toString() ?? '0',
     estimate_h: task?.estimate_h?.toString() ?? '',
   });
+  // プロジェクトに属さないタスク（新規・既存とも）は、所属するマイルストーンを選べる。
+  // 依存関係が壊れないよう、プロジェクトに属するタスクをここで外へ出すことはしない。
+  const canPickOwner = task ? task.milestone_id === null : milestoneId === undefined;
+  const [ownerProject, setOwnerProject] = useState('');
+  const [ownerMilestone, setOwnerMilestone] = useState('');
+  const projects = useQuery({
+    queryKey: ['projects'],
+    queryFn: () => get<ProjectSummary[]>('/projects'),
+    enabled: canPickOwner,
+  });
+  const ownerDetail = useQuery({
+    queryKey: ['project', Number(ownerProject)],
+    queryFn: () => get<ProjectDetail>(`/projects/${ownerProject}`),
+    enabled: canPickOwner && ownerProject !== '',
+  });
+
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const applyTemplate = (id: string) => {
@@ -71,8 +90,12 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
   });
 
   const save = useMutation({
-    mutationFn: () =>
-      task ? api('PUT', `/tasks/${task.id}`, { ...body(), version: task.version }) : api('POST', `/milestones/${milestoneId}/tasks`, body()),
+    mutationFn: () => {
+      const owner = canPickOwner && ownerMilestone ? Number(ownerMilestone) : undefined;
+      if (task) return api('PUT', `/tasks/${task.id}`, { ...body(), ...(owner ? { milestone_id: owner } : {}), version: task.version });
+      const target = milestoneId ?? owner;
+      return target === undefined ? api('POST', '/tasks', body()) : api('POST', `/milestones/${target}/tasks`, body());
+    },
     onSuccess: onClose,
   });
   const remove = useMutation({ mutationFn: () => api('DELETE', `/tasks/${task!.id}`), onSuccess: onClose });
@@ -97,6 +120,36 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
               ))}
             </select>
           </Field>
+        )}
+
+        {canPickOwner && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="プロジェクト">
+              <select
+                className="input"
+                value={ownerProject}
+                onChange={(e) => {
+                  setOwnerProject(e.target.value);
+                  setOwnerMilestone('');
+                }}
+              >
+                <option value="">{NO_PROJECT_LABEL}</option>
+                {projects.data?.filter((p) => p.status !== 'closed').map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </Field>
+            {ownerProject !== '' && (
+              <Field label="マイルストーン">
+                <select className="input" value={ownerMilestone} onChange={(e) => setOwnerMilestone(e.target.value)} required>
+                  <option value="">選んでください</option>
+                  {ownerDetail.data?.milestones.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </div>
         )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -182,7 +235,7 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
         </div>
       </form>
 
-      {task && <DependencySection taskId={task.id} />}
+      {task && task.milestone_id !== null && <DependencySection taskId={task.id} />}
       {task && !isWait && <WorkLogSection taskId={task.id} />}
     </Modal>
   );

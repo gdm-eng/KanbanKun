@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import ExcelJS from 'exceljs';
-import { TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus, type WorkLog } from '@sps/shared';
+import { NO_PROJECT_LABEL as NO_PROJECT, TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus, type WorkLog } from '@sps/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, type DB } from '../db.ts';
 import { queryTasks } from '../repo.ts';
@@ -59,8 +59,8 @@ export function exportRoutes(db: DB) {
     ]);
     for (const t of tasks) {
       ws.addRow({
-        project: t.project_name,
-        milestone: t.milestone_name,
+        project: t.project_name ?? NO_PROJECT,
+        milestone: t.milestone_name ?? '',
         name: t.name,
         kind: TASK_KIND_LABELS[t.kind],
         waiting_for: t.waiting_for,
@@ -96,19 +96,20 @@ export function exportRoutes(db: DB) {
       where.push('w.user_id = ?');
       params.push(Number(q.user_id));
     }
-    if (q.project_id) {
+    if (q.project_id === 'none') where.push('t.milestone_id IS NULL');
+    else if (q.project_id) {
       where.push('p.id = ?');
       params.push(Number(q.project_id));
     }
     const logs = all<WorkLog & { milestone_name: string; category_name: string | null }>(
       db,
-      `SELECT w.*, u.name AS user_name, t.name AS task_name, m.name AS milestone_name, p.id AS project_id, p.name AS project_name,
+      `SELECT w.*, u.name AS user_name, t.name AS task_name, COALESCE(m.name, '') AS milestone_name, p.id AS project_id, COALESCE(p.name, '${NO_PROJECT}') AS project_name,
          c.name AS category_name
        FROM work_logs w
        JOIN users u ON u.id = w.user_id
        JOIN tasks t ON t.id = w.task_id
-       JOIN milestones m ON m.id = t.milestone_id
-       JOIN projects p ON p.id = m.project_id
+       LEFT JOIN milestones m ON m.id = t.milestone_id
+       LEFT JOIN projects p ON p.id = m.project_id
        LEFT JOIN categories c ON c.id = t.category_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY w.work_date, u.name, p.id, t.id`,

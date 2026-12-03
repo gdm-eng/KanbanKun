@@ -8,8 +8,8 @@ const SELECT = `SELECT w.*, u.name AS user_name, t.name AS task_name, p.id AS pr
   FROM work_logs w
   JOIN users u ON u.id = w.user_id
   JOIN tasks t ON t.id = w.task_id
-  JOIN milestones m ON m.id = t.milestone_id
-  JOIN projects p ON p.id = m.project_id`;
+  LEFT JOIN milestones m ON m.id = t.milestone_id
+  LEFT JOIN projects p ON p.id = m.project_id`;
 
 /** 実績工数（タスク×人×日で1行） */
 export function workLogRoutes(db: DB) {

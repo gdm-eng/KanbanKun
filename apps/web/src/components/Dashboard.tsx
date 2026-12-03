@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { DashboardData, ProjectSummary } from '@sps/shared';
+import { NO_PROJECT_LABEL, type DashboardData, type ProjectSummary } from '@sps/shared';
 import { CategoryChip, fmtDate, fmtH, WaitBadge } from './ui.tsx';
 
 // データ表示用の色（可視化ガイドの既定パレット）。系列: 1=青 2=橙。状態色は系列と別に固定。
@@ -137,8 +137,8 @@ export function OverdueTasks({ data }: { data: DashboardData }) {
           <li key={t.id} className="flex items-center gap-2 py-1.5 text-sm">
             <span className="w-12 font-semibold tabular-nums" style={{ color: VIZ.critical }}>{fmtDate(t.due_date)}</span>
             {t.kind === 'wait' && <WaitBadge />}
-            <Link className="truncate hover:underline" to={`/projects/${t.project_id}`}>{t.name}</Link>
-            <span className="truncate text-xs text-slate-500">{t.project_name}</span>
+            {t.project_id === null ? <span className="truncate">{t.name}</span> : <Link className="truncate hover:underline" to={`/projects/${t.project_id}`}>{t.name}</Link>}
+            <span className="truncate text-xs text-slate-500">{t.project_name ?? NO_PROJECT_LABEL}</span>
             <span className="ml-auto shrink-0 text-xs text-slate-600">{t.assignee_name ?? '未割当'}</span>
           </li>
         ))}

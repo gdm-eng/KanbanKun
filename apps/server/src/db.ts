@@ -8,7 +8,7 @@ export type DB = DatabaseSync;
  * マイグレーション。PRAGMA user_version に適用済みの番号を持つ。
  * 追加するときは配列の末尾に足すだけにし、既存の要素は変更しない。
  */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
@@ -148,6 +148,41 @@ const MIGRATIONS: string[] = [
     UPDATE tasks SET kanban_rank = (SELECT COALESCE(MAX(kanban_rank), 0) + 1 FROM tasks) WHERE id = NEW.id;
   END;
   `,
+  // プロジェクトに属さないタスク（milestone_id が NULL）を持てるようにする。
+  // SQLite は NOT NULL を外せないので作り直す（外部キーは migrate() が止めている）。
+  `
+  CREATE TABLE tasks_new (
+    id INTEGER PRIMARY KEY,
+    milestone_id INTEGER REFERENCES milestones(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'work',
+    waiting_for TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category_id INTEGER REFERENCES categories(id),
+    status TEXT NOT NULL DEFAULT 'todo',
+    assignee_id INTEGER REFERENCES users(id),
+    start_date TEXT,
+    due_date TEXT,
+    progress INTEGER NOT NULL DEFAULT 0,
+    estimate_h REAL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    kanban_rank REAL
+  );
+  INSERT INTO tasks_new (id, milestone_id, kind, waiting_for, name, description, category_id, status, assignee_id,
+    start_date, due_date, progress, estimate_h, sort_order, version, updated_by, updated_at, kanban_rank)
+  SELECT id, milestone_id, kind, waiting_for, name, description, category_id, status, assignee_id,
+    start_date, due_date, progress, estimate_h, sort_order, version, updated_by, updated_at, kanban_rank FROM tasks;
+  DROP TABLE tasks;
+  ALTER TABLE tasks_new RENAME TO tasks;
+  CREATE INDEX idx_tasks_milestone ON tasks(milestone_id);
+  CREATE INDEX idx_tasks_assignee ON tasks(assignee_id);
+  CREATE TRIGGER tasks_kanban_rank AFTER INSERT ON tasks WHEN NEW.kanban_rank IS NULL BEGIN
+    UPDATE tasks SET kanban_rank = (SELECT COALESCE(MAX(kanban_rank), 0) + 1 FROM tasks) WHERE id = NEW.id;
+  END;
+  `,
 ];
 
 export function openDb(path: string): DB {
@@ -160,11 +195,20 @@ export function openDb(path: string): DB {
 
 function migrate(db: DB) {
   const current = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-  for (let i = current; i < MIGRATIONS.length; i++) {
-    tx(db, () => {
-      db.exec(MIGRATIONS[i]!);
-      db.exec(`PRAGMA user_version = ${i + 1}`);
-    });
+  if (current >= MIGRATIONS.length) return;
+  // テーブルを作り直すマイグレーションで、DROP TABLE が参照元（実績・依存関係）を消さないよう外部キーを止める。
+  // この PRAGMA はトランザクションの中では効かないので外側で切り替える。
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    for (let i = current; i < MIGRATIONS.length; i++) {
+      tx(db, () => {
+        db.exec(MIGRATIONS[i]!);
+        if (db.prepare('PRAGMA foreign_key_check').all().length > 0) throw new Error(`マイグレーション ${i + 1} で外部キーの不整合が起きました`);
+        db.exec(`PRAGMA user_version = ${i + 1}`);
+      });
+    }
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
   }
 }
 

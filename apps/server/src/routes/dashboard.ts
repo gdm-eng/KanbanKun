@@ -4,14 +4,15 @@ import type { AuthEnv } from '../auth.ts';
 import { all, get, type DB } from '../db.ts';
 import { queryTasks, today } from '../repo.ts';
 
-/** ダッシュボード用の集計（完了以外のプロジェクトが対象。project_id で絞り込み可） */
+/** ダッシュボード用の集計（完了以外のプロジェクトと、プロジェクトに属さないタスクが対象。project_id で絞り込み可） */
 export function dashboardRoutes(db: DB) {
   const app = new Hono<AuthEnv>();
 
   app.get('/dashboard', (c) => {
     const projectId = c.req.query('project_id');
     const now = today();
-    const scope = projectId ? 'm.project_id = ?' : "p.status <> 'closed'";
+    // プロジェクトに属さないタスクは、全体を見るときだけ含める
+    const scope = projectId ? 'm.project_id = ?' : "(p.id IS NULL OR p.status <> 'closed')";
     const sp = projectId ? [Number(projectId)] : [];
 
     // 業務区分別の予定・実績工数（作業タスクのみ。実績は記録された全期間の合計）
@@ -22,8 +23,8 @@ export function dashboardRoutes(db: DB) {
          COALESCE(SUM(t.estimate_h), 0) AS estimate_h,
          COALESCE(SUM((SELECT SUM(w.hours) FROM work_logs w WHERE w.task_id = t.id)), 0) AS actual_h
        FROM tasks t
-       JOIN milestones m ON m.id = t.milestone_id
-       JOIN projects p ON p.id = m.project_id
+       LEFT JOIN milestones m ON m.id = t.milestone_id
+       LEFT JOIN projects p ON p.id = m.project_id
        LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.kind = 'work' AND ${scope}
        GROUP BY t.category_id
@@ -50,7 +51,7 @@ export function dashboardRoutes(db: DB) {
     const week = get<{ h: number }>(
       db,
       `SELECT COALESCE(SUM(w.hours), 0) AS h FROM work_logs w
-       JOIN tasks t ON t.id = w.task_id JOIN milestones m ON m.id = t.milestone_id JOIN projects p ON p.id = m.project_id
+       JOIN tasks t ON t.id = w.task_id LEFT JOIN milestones m ON m.id = t.milestone_id LEFT JOIN projects p ON p.id = m.project_id
        WHERE w.work_date >= ? AND w.work_date <= ? AND ${scope}`,
       weekStart,
       addDays(weekStart, 6),

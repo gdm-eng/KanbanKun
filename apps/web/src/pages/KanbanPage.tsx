@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { isOverdue, TASK_STATUS_LABELS, TASK_STATUSES, todayString, type TaskRow, type TaskStatus } from '@sps/shared';
+import { isOverdue, NO_PROJECT_LABEL, TASK_STATUS_LABELS, TASK_STATUSES, todayString, type TaskRow, type TaskStatus } from '@sps/shared';
 import { api, get } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { TaskFilterBar, useTaskFilters } from '../components/TaskFilters.tsx';
@@ -54,6 +54,7 @@ export function KanbanPage() {
   const key = ['tasks', 'kanban', q.toString()];
   const tasks = useQuery({ queryKey: key, queryFn: () => get<TaskRow[]>(`/tasks?${q}`) });
   const [editing, setEditing] = useState<TaskRow | null>(null);
+  const [creating, setCreating] = useState(false);
   // ドラッグ中だけ使う並び（列をまたいだ途中経過を表示するため）
   const [dragCols, setDragCols] = useState<Columns | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -132,7 +133,10 @@ export function KanbanPage() {
 
   return (
     <div>
-      <h1 className="mb-3 text-lg font-bold">カンバン</h1>
+      <div className="mb-3 flex items-center gap-3">
+        <h1 className="text-lg font-bold">カンバン</h1>
+        <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>＋ タスクを追加</button>
+      </div>
       <TaskFilterBar showStatus={false} />
       <Loading q={tasks} />
       {tasks.data && (
@@ -161,6 +165,7 @@ export function KanbanPage() {
         </DndContext>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
+      {creating && <TaskDialog onClose={() => setCreating(false)} />}
     </div>
   );
 }
@@ -195,7 +200,7 @@ function CardBody({ t, overdue, className = '' }: { t: TaskRow; overdue: boolean
     <div
       className={`rounded-md bg-white p-2 text-sm shadow-sm ${t.kind === 'wait' ? 'border border-dashed border-slate-400' : 'border border-slate-200'} ${className}`}
     >
-      <div className="mb-1 truncate text-xs text-slate-500">{t.project_name} / {t.milestone_name}</div>
+      <div className="mb-1 truncate text-xs text-slate-500">{t.project_id === null ? NO_PROJECT_LABEL : `${t.project_name} / ${t.milestone_name}`}</div>
       <div className="mb-1.5 flex items-start gap-1 font-medium">{t.kind === 'wait' && <WaitBadge />}<span>{t.name}</span></div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
         <span>{t.assignee_name ?? '未割当'}</span>

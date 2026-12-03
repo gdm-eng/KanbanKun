@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@sps/shared';
+import { NO_PROJECT_LABEL, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@sps/shared';
 import { get, useCategories, useMe, useUsers } from '../api.ts';
 
 /** タスクの絞り込み条件。URL のクエリに持たせるので、絞り込んだ画面をそのままブックマーク・共有できる */
@@ -26,6 +26,7 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <select className="input w-auto" value={params.get('project_id') ?? ''} onChange={(e) => set('project_id', e.target.value)}>
         <option value="">全プロジェクト（完了以外）</option>
+        <option value="none">{NO_PROJECT_LABEL}</option>
         {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <select className="input w-auto" value={params.get('assignee_id') ?? ''} onChange={(e) => set('assignee_id', e.target.value)}>

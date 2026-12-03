@@ -184,11 +184,27 @@ export function projectRoutes(db: DB) {
     return c.json(getTask(id), 201);
   });
 
+  /** プロジェクトに属さないタスクを作る（カンバンから登録する用） */
+  app.post('/tasks', async (c) => {
+    const input = normalizeTask(parse(taskCreateSchema, await c.req.json()));
+    const id = insert(db, 'tasks', { ...input, milestone_id: null, updated_by: c.get('user').id });
+    return c.json(getTask(id), 201);
+  });
+
   app.put('/tasks/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const { version, ...patch } = normalizeTask(parse(taskUpdateSchema, await c.req.json()));
-    if (patch.milestone_id !== undefined && !get(db, 'SELECT 1 FROM milestones WHERE id = ?', patch.milestone_id)) {
-      throw notFound('移動先のマイルストーン');
+    if (patch.milestone_id !== undefined) {
+      if (!get(db, 'SELECT 1 FROM milestones WHERE id = ?', patch.milestone_id)) throw notFound('移動先のマイルストーン');
+      const cur = get<{ milestone_id: number | null }>(db, 'SELECT milestone_id FROM tasks WHERE id = ?', id);
+      // 別のマイルストーンへ移すときは、並び順の指定がなければ移動先の末尾に置く
+      if (cur && cur.milestone_id !== patch.milestone_id && patch.sort_order === undefined) {
+        patch.sort_order = get<{ n: number }>(
+          db,
+          'SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM tasks WHERE milestone_id = ?',
+          patch.milestone_id,
+        )!.n;
+      }
     }
     tx(db, () => updateVersioned(db, 'tasks', id, version, patch, c.get('user').id));
     return c.json(getTask(id));
@@ -218,14 +234,19 @@ export function projectRoutes(db: DB) {
 
   // ---- 依存関係（同じプロジェクト内のタスク同士、終了→開始） ----
 
+  /** タスクの属するプロジェクト。タスクがなければ undefined、プロジェクトに属さなければ null */
   const projectOfTask = (taskId: number) =>
-    get<{ project_id: number }>(db, 'SELECT m.project_id FROM tasks t JOIN milestones m ON m.id = t.milestone_id WHERE t.id = ?', taskId)
-      ?.project_id;
+    get<{ project_id: number | null }>(
+      db,
+      'SELECT m.project_id FROM tasks t LEFT JOIN milestones m ON m.id = t.milestone_id WHERE t.id = ?',
+      taskId,
+    )?.project_id;
 
   app.get('/tasks/:id/dependencies', (c) => {
     const id = Number(c.req.param('id'));
     const projectId = projectOfTask(id);
     if (projectId === undefined) throw notFound('タスク');
+    if (projectId === null) return c.json({ predecessors: [], successors: [], candidates: [] } satisfies TaskDependencyInfo);
     const info: TaskDependencyInfo = {
       predecessors: all(db, 'SELECT t.id, t.name, t.due_date FROM task_dependencies d JOIN tasks t ON t.id = d.predecessor_id WHERE d.successor_id = ? ORDER BY t.due_date', id),
       successors: all(db, 'SELECT t.id, t.name, t.start_date FROM task_dependencies d JOIN tasks t ON t.id = d.successor_id WHERE d.predecessor_id = ? ORDER BY t.start_date', id),
@@ -245,6 +266,9 @@ export function projectRoutes(db: DB) {
     const pp = projectOfTask(predecessor_id);
     const sp = projectOfTask(successor_id);
     if (pp === undefined || sp === undefined) throw notFound('タスク');
+    if (pp === null || sp === null) {
+      throw new HttpError(400, { error: 'プロジェクトに属さないタスクには依存関係を設定できません', code: 'validation' });
+    }
     if (pp !== sp) throw new HttpError(400, { error: '依存関係は同じプロジェクトのタスク同士でだけ設定できます', code: 'validation' });
     tx(db, () => {
       const deps = all<Dependency>(
