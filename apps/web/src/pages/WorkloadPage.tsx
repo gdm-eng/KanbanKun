@@ -3,7 +3,9 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   addDays,
+  NO_GROUP_LABEL,
   NO_PROJECT_LABEL,
+  UNASSIGNED_LABEL,
   computeWorkload,
   makeBuckets,
   startOfWeek,
@@ -14,7 +16,7 @@ import {
   type TaskRow,
   type WorkloadCell,
 } from '@sps/shared';
-import { get, useCalendar, useCategories, useUsers } from '../api.ts';
+import { get, useCalendar, useCategories, useGroups, useUsers } from '../api.ts';
 import { VIZ } from '../components/Dashboard.tsx';
 import { fmtDate, fmtH, Loading, Modal } from '../components/ui.tsx';
 
@@ -37,6 +39,47 @@ function cellStyle(c: WorkloadCell) {
 
 const COUNTS: Record<Grain, number[]> = { week: [8, 12, 26], month: [6, 12] };
 
+/** 表の行。group はグループの小計（メンバーの予定・上限の合計） */
+type LoadRow =
+  | { type: 'user'; key: string; name: string; capacity: number; cells: Map<string, WorkloadCell>; indent: boolean }
+  | { type: 'group'; key: string; name: string; color?: string; members: number; cells: Map<string, WorkloadCell> };
+
+/** 複数の人のセルを足し合わせる（グループの小計用） */
+function sumCells(rows: Map<string, WorkloadCell>[], buckets: Bucket[]): Map<string, WorkloadCell> {
+  const out = new Map<string, WorkloadCell>();
+  for (const b of buckets) {
+    const cs = rows.map((r) => r.get(b.key)!);
+    out.set(b.key, {
+      hours: cs.reduce((s, c) => s + c.hours, 0),
+      capacity: cs.reduce((s, c) => s + c.capacity, 0),
+      tasks: cs.flatMap((c) => c.tasks),
+    });
+  }
+  return out;
+}
+
+const GROUP_ROWS_KEY = 'workloadGroupRows';
+
+/** 「グループごとにまとめる」の設定。ブラウザに覚えておく */
+function useGroupRows() {
+  const [v, setV] = useState(() => {
+    try {
+      return localStorage.getItem(GROUP_ROWS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const change = (x: boolean) => {
+    setV(x);
+    try {
+      localStorage.setItem(GROUP_ROWS_KEY, x ? '1' : '0');
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
+  return [v, change] as const;
+}
+
 /** 担当者の負荷: 予定工数を開始日〜期限の稼働日に均等に割り振り、週または月ごとに集計する */
 export function WorkloadPage() {
   const [grain, setGrain] = useState<Grain>('week');
@@ -45,6 +88,10 @@ export function WorkloadPage() {
   const [projectId, setProjectId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [includeDone, setIncludeDone] = useState(false);
+  const [groupId, setGroupId] = useState('');
+  const [groupRows, setGroupRows] = useGroupRows();
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const groups = useGroups();
   const [detail, setDetail] = useState<{ userName: string; bucket: Bucket; cell: WorkloadCell } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
 
@@ -67,10 +114,42 @@ export function WorkloadPage() {
   const taskById = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t])), [tasks.data]);
   const unestimated = tasks.data?.filter((t) => !t.estimate_h || (!t.start_date && !t.due_date)).length ?? 0;
 
-  const rows = [
-    ...activeUsers.map((u) => ({ id: u.id, name: u.name, capacity: u.daily_capacity_h })),
-    ...(load?.get(0) && [...load.get(0)!.values()].some((c) => c.hours > 0) ? [{ id: 0, name: '未割当', capacity: 0 }] : []),
-  ];
+  // ---- 行: グループで絞り込み、まとめるときはグループの小計の下にメンバーを並べる ----
+  const shownUsers = activeUsers.filter((u) =>
+    !groupId ? true : groupId === 'none' ? u.group_id === null : u.group_id === Number(groupId),
+  );
+  const userRow = (u: (typeof activeUsers)[number], indent: boolean): LoadRow => ({
+    type: 'user', key: `u${u.id}`, name: u.name, capacity: u.daily_capacity_h, cells: load!.get(u.id)!, indent,
+  });
+  const rows: LoadRow[] = [];
+  if (load) {
+    if (groupRows) {
+      const heads = [
+        ...(groups.data ?? []).map((g) => ({ id: g.id as number | null, name: g.name, color: g.color as string | undefined })),
+        { id: null, name: NO_GROUP_LABEL, color: undefined },
+      ];
+      for (const h of heads) {
+        const members = shownUsers.filter((u) => u.group_id === h.id);
+        if (members.length === 0) continue;
+        const key = `g${h.id ?? 0}`;
+        rows.push({ type: 'group', key, name: h.name, color: h.color, members: members.length, cells: sumCells(members.map((u) => load.get(u.id)!), buckets) });
+        if (!collapsed.has(key)) rows.push(...members.map((u) => userRow(u, true)));
+      }
+    } else {
+      rows.push(...shownUsers.map((u) => userRow(u, false)));
+    }
+    const unassigned = load.get(0);
+    if ((!groupId || groupId === 'none') && unassigned && [...unassigned.values()].some((c) => c.hours > 0)) {
+      rows.push({ type: 'user', key: 'u0', name: UNASSIGNED_LABEL, capacity: 0, cells: unassigned, indent: false });
+    }
+  }
+  const toggle = (k: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
 
   const changeGrain = (g: Grain) => {
     setGrain(g);
@@ -105,6 +184,14 @@ export function WorkloadPage() {
           <option value="none">区分なし</option>
           {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        <select className="input w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <option value="">全グループ</option>
+          <option value="none">{NO_GROUP_LABEL}</option>
+          {groups.data?.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+        <label className="flex items-center gap-1 text-sm text-slate-600">
+          <input type="checkbox" checked={groupRows} onChange={(e) => setGroupRows(e.target.checked)} /> グループごとにまとめる
+        </label>
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} /> 完了タスクも含める
         </label>
@@ -121,7 +208,7 @@ export function WorkloadPage() {
         <span className="flex items-center gap-1">
           <span className="inline-block h-3 w-5 rounded-sm" style={{ background: VIZ.critical }} />! 上限超過
         </span>
-        <span className="text-slate-500">セルの数字は予定工数。クリックで内訳</span>
+        <span className="text-slate-500">セルの数字は予定工数。クリックで内訳{groupRows && '。グループの行はメンバーの合計（上限もメンバーの合計）'}</span>
       </div>
 
       <Loading q={tasks} />
@@ -139,13 +226,25 @@ export function WorkloadPage() {
             </thead>
             <tbody>
               {rows.map((u) => {
-                const r = load.get(u.id)!;
+                const r = u.cells;
                 const total = buckets.reduce((s, b) => s + r.get(b.key)!.hours, 0);
+                const isGroup = u.type === 'group';
                 return (
-                  <tr key={u.id}>
-                    <td className="td sticky left-0 z-10 whitespace-nowrap bg-white">
-                      {u.name}
-                      {u.capacity > 0 && <span className="ml-1 text-xs text-slate-400">{u.capacity}h/日</span>}
+                  <tr key={u.key} className={isGroup ? 'font-semibold' : ''}>
+                    <td className={`td sticky left-0 z-10 whitespace-nowrap ${isGroup ? 'bg-slate-100' : 'bg-white'}`}>
+                      {u.type === 'group' ? (
+                        <button className="flex items-center gap-1.5 text-left" onClick={() => toggle(u.key)}>
+                          <span className="w-3 text-slate-500">{collapsed.has(u.key) ? '▸' : '▾'}</span>
+                          <span className="inline-block h-3 w-3 rounded-full" style={{ background: u.color ?? '#cbd5e1' }} />
+                          {u.name}
+                          <span className="text-xs font-normal text-slate-500">{u.members}人</span>
+                        </button>
+                      ) : (
+                        <span className={u.indent ? 'pl-5' : ''}>
+                          {u.name}
+                          {u.capacity > 0 && <span className="ml-1 text-xs text-slate-400">{u.capacity}h/日</span>}
+                        </span>
+                      )}
                     </td>
                     {buckets.map((b) => {
                       const c = r.get(b.key)!;
@@ -173,7 +272,7 @@ export function WorkloadPage() {
                         </td>
                       );
                     })}
-                    <td className="td text-right tabular-nums">{fmtH(total)}</td>
+                    <td className={`td text-right tabular-nums ${isGroup ? 'bg-slate-100' : ''}`}>{fmtH(total)}</td>
                   </tr>
                 );
               })}
