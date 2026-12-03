@@ -23,10 +23,12 @@ interface Props {
   task?: Task;
   /** 新規作成時の追加先。なければ「所属」欄で選ぶ（既定はプロジェクトなし） */
   milestoneId?: number;
+  /** 新規作成時の担当者の初期値（null は未割当） */
+  defaultAssigneeId?: number | null;
   onClose: () => void;
 }
 
-export function TaskDialog({ task, milestoneId, onClose }: Props) {
+export function TaskDialog({ task, milestoneId, defaultAssigneeId, onClose }: Props) {
   const users = useUsers();
   const categories = useCategories();
   const templates = useTaskTemplates();
@@ -38,7 +40,7 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
     waiting_for: task?.waiting_for ?? '',
     category_id: task?.category_id?.toString() ?? '',
     status: (task?.status ?? 'todo') as TaskStatus,
-    assignee_id: task?.assignee_id?.toString() ?? '',
+    assignee_id: (task ? task.assignee_id : defaultAssigneeId)?.toString() ?? '',
     start_date: task?.start_date ?? '',
     due_date: task?.due_date ?? '',
     progress: task?.progress?.toString() ?? '0',
@@ -178,7 +180,7 @@ export function TaskDialog({ task, milestoneId, onClose }: Props) {
           <Field label={isWait ? '担当者（フォローする人）' : '担当者'}>
             <select className="input" value={f.assignee_id} onChange={set('assignee_id')}>
               <option value="">未割当</option>
-              {users.data?.filter((u) => u.active || u.id === task?.assignee_id).map((u) => (
+              {users.data?.filter((u) => u.active || u.id === (task ? task.assignee_id : defaultAssigneeId)).map((u) => (
                 <option key={u.id} value={u.id}>{u.name}</option>
               ))}
             </select>

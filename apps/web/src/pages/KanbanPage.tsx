@@ -142,7 +142,8 @@ export function KanbanPage() {
   const [showEmpty, setShowEmpty] = useShowEmptyLanes();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TaskRow | null>(null);
-  const [creating, setCreating] = useState(false);
+  // 新規作成ダイアログ。担当者のレーンから開いたときは、その人を担当者の初期値にする
+  const [creating, setCreating] = useState<{ assigneeId?: number | null } | null>(null);
   // ドラッグ中だけ使う並び（列・レーンをまたいだ途中経過を表示するため）
   const [dragCols, setDragCols] = useState<Columns | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -304,7 +305,7 @@ export function KanbanPage() {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">カンバン</h1>
-        <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>＋ タスクを追加</button>
+        <button className="btn btn-primary btn-sm" onClick={() => setCreating({})}>＋ タスクを追加</button>
         <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
           {laneMode === 'person' && (
             <label className="mr-2 flex items-center gap-1">
@@ -359,13 +360,24 @@ export function KanbanPage() {
                   const isCollapsed = collapsed.has(l.key);
                   return (
                     <section key={l.key} className="rounded-lg border border-slate-200 bg-white p-2">
-                      <button className="mb-2 flex w-full items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
-                        <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
-                        <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
-                        <span className="font-semibold">{l.label}</span>
-                        {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
-                        <span className="text-xs text-slate-500">{count}件</span>
-                      </button>
+                      <div className="mb-2 flex items-center gap-2">
+                        <button className="flex flex-1 items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
+                          <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
+                          <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
+                          <span className="font-semibold">{l.label}</span>
+                          {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
+                          <span className="text-xs text-slate-500">{count}件</span>
+                        </button>
+                        {l.assigneeId !== undefined && (
+                          <button
+                            className="btn btn-sm"
+                            title={l.assigneeId === null ? '担当者なしでタスクを追加' : `${l.label} さんのタスクを追加`}
+                            onClick={() => setCreating({ assigneeId: l.assigneeId })}
+                          >
+                            ＋ 追加
+                          </button>
+                        )}
+                      </div>
                       {!isCollapsed && renderColumns(l, false)}
                     </section>
                   );
@@ -378,7 +390,7 @@ export function KanbanPage() {
         </DndContext>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
-      {creating && <TaskDialog onClose={() => setCreating(false)} />}
+      {creating && <TaskDialog defaultAssigneeId={creating.assigneeId} onClose={() => setCreating(null)} />}
     </div>
   );
 }
