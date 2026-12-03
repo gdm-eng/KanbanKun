@@ -35,8 +35,6 @@ export function ProjectsPage() {
     queryFn: () => get<DashboardData>(`/dashboard${groupId ? `?group_id=${groupId}` : ''}`),
   });
   const [showClosed, setShowClosed] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [fromTemplate, setFromTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   // グループで絞り込んだときは、そのグループの人が担当するタスクのあるプロジェクトだけ
@@ -57,8 +55,6 @@ export function ProjectsPage() {
           {groups.data?.filter((g) => g.active || String(g.id) === groupId).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
         <button className="btn ml-auto" onClick={() => setExporting(true)}>Excel出力</button>
-        <button className="btn" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>＋ プロジェクト</button>
       </div>
       <Loading q={projects} />
       {projects.data && dashboard.data && <KpiTiles projects={projects.data.filter(inGroup)} data={dashboard.data} groupName={groupName} />}
@@ -98,7 +94,7 @@ export function ProjectsPage() {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td className="td text-center text-slate-400" colSpan={9}>プロジェクトがありません。「＋ プロジェクト」から作成してください。</td></tr>
+                <tr><td className="td text-center text-slate-400" colSpan={9}>プロジェクトがありません。「<Link className="text-blue-700 hover:underline" to="/projects">プロジェクト</Link>」画面から作成してください。</td></tr>
               )}
             </tbody>
           </table>
@@ -116,14 +112,12 @@ export function ProjectsPage() {
           </div>
         </div>
       )}
-      {creating && <ProjectDialog onClose={() => setCreating(false)} />}
-      {fromTemplate && <FromTemplateDialog onClose={() => setFromTemplate(false)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </div>
   );
 }
 
-function FromTemplateDialog({ onClose }: { onClose: () => void }) {
+export function FromTemplateDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const templates = useQuery({ queryKey: ['templates', 'project'], queryFn: () => get<TemplateSummary[]>('/templates?kind=project') });
   const [templateId, setTemplateId] = useState('');
