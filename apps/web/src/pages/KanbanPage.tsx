@@ -99,13 +99,11 @@ function useLaneMode() {
   return [mode, change] as const;
 }
 
-const SHOW_EMPTY_KEY = 'kanbanShowEmptyLanes';
-
-/** 担当者のレーンで、タスクのない人のレーンも出すか。ブラウザに覚えておく */
-function useShowEmptyLanes() {
+/** オン・オフの表示設定。ブラウザに覚えておく */
+function useStoredFlag(key: string) {
   const [show, setShow] = useState(() => {
     try {
-      return localStorage.getItem(SHOW_EMPTY_KEY) === '1';
+      return localStorage.getItem(key) === '1';
     } catch {
       return false;
     }
@@ -113,7 +111,7 @@ function useShowEmptyLanes() {
   const change = (v: boolean) => {
     setShow(v);
     try {
-      localStorage.setItem(SHOW_EMPTY_KEY, v ? '1' : '0');
+      localStorage.setItem(key, v ? '1' : '0');
     } catch {
       /* 保存できなくても動作に影響しない */
     }
@@ -169,7 +167,10 @@ export function KanbanPage() {
   const users = useUsers();
   const groups = useGroups();
   const [laneMode, setLaneMode] = useLaneMode();
-  const [showEmpty, setShowEmpty] = useShowEmptyLanes();
+  // 担当者のレーンで、タスクのない人のレーンも出すか
+  const [showEmpty, setShowEmpty] = useStoredFlag('kanbanShowEmptyLanes');
+  // カードにタスクの説明を出すか
+  const [showDesc, setShowDesc] = useStoredFlag('kanbanShowDescription');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TaskRow | null>(null);
   // 新規作成ダイアログ。担当者のレーンから開いたときは、その人を担当者の初期値にする
@@ -331,7 +332,7 @@ export function KanbanPage() {
           >
             {ids.map((tid) => {
               const t = byId.get(tid)!;
-              return <Card key={tid} t={t} overdue={isOverdue(t, today)} onOpen={() => setEditing(t)} />;
+              return <Card key={tid} t={t} overdue={isOverdue(t, today)} showDesc={showDesc} onOpen={() => setEditing(t)} />;
             })}
           </Column>
         );
@@ -352,6 +353,9 @@ export function KanbanPage() {
                 <option key={d} value={d}>{d === 0 ? 'すべて表示' : `${d}日以内を表示`}</option>
               ))}
             </select>
+          </label>
+          <label className="mr-2 flex items-center gap-1">
+            <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明を表示
           </label>
           {laneMode === 'person' && (
             <label className="mr-2 flex items-center gap-1">
@@ -421,7 +425,7 @@ export function KanbanPage() {
               </div>
             </>
           )}
-          <DragOverlay>{active && <CardBody t={active} overdue={isOverdue(active, today)} className="cursor-grabbing shadow-lg" />}</DragOverlay>
+          <DragOverlay>{active && <CardBody t={active} overdue={isOverdue(active, today)} showDesc={showDesc} className="cursor-grabbing shadow-lg" />}</DragOverlay>
         </DndContext>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
@@ -473,23 +477,27 @@ function Column({
   );
 }
 
-function Card({ t, overdue, onOpen }: { t: TaskRow; overdue: boolean; onOpen: () => void }) {
+function Card({ t, overdue, showDesc, onOpen }: { t: TaskRow; overdue: boolean; showDesc: boolean; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: t.id });
   const style = { transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined, transition };
   return (
     <div ref={setNodeRef} style={style} {...listeners} {...attributes} onClick={onOpen}>
-      <CardBody t={t} overdue={overdue} className={`cursor-grab ${isDragging ? 'opacity-40' : ''}`} />
+      <CardBody t={t} overdue={overdue} showDesc={showDesc} className={`cursor-grab ${isDragging ? 'opacity-40' : ''}`} />
     </div>
   );
 }
 
-function CardBody({ t, overdue, className = '' }: { t: TaskRow; overdue: boolean; className?: string }) {
+function CardBody({ t, overdue, showDesc, className = '' }: { t: TaskRow; overdue: boolean; showDesc: boolean; className?: string }) {
   return (
     <div
       className={`rounded-md bg-white p-2 text-sm shadow-sm ${t.kind === 'wait' ? 'border border-dashed border-slate-400' : 'border border-slate-200'} ${className}`}
     >
       <div className="mb-1 truncate text-xs text-slate-500">{t.project_id === null ? NO_PROJECT_LABEL : `${t.project_name} / ${t.milestone_name}`}</div>
       <div className="mb-1.5 flex items-start gap-1 font-medium">{t.kind === 'wait' && <WaitBadge />}<span>{t.name}</span></div>
+      {/* 説明は3行まで（全文はカードを開いて見る） */}
+      {showDesc && t.description.trim() && (
+        <p className="mb-1.5 line-clamp-3 whitespace-pre-line text-xs text-slate-600" title={t.description}>{t.description}</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
         <span>{t.assignee_name ?? '未割当'}</span>
         {t.due_date && <span className={overdue ? 'font-semibold text-red-600' : ''}>期限 {fmtDate(t.due_date)}</span>}
