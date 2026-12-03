@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiError, CalendarOverride, CalendarOverrides, Category, Template, User } from '@sps/shared';
+import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, Template, User } from '@sps/shared';
 
 export class ApiErr extends Error {
   constructor(
@@ -31,6 +31,7 @@ export const get = <T>(path: string) => api<T>('GET', path);
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => get<User>('/me'), staleTime: Infinity });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => get<User[]>('/users') });
+export const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: () => get<Group[]>('/groups') });
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/categories') });
 export const useTaskTemplates = () => useQuery({ queryKey: ['templates', 'tasks'], queryFn: () => get<Template[]>('/templates/tasks') });
 

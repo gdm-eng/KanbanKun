@@ -33,6 +33,7 @@ export const userCreateSchema = z.object({
   password: z.string().min(8, '8文字以上'),
   is_admin: z.boolean().default(false),
   daily_capacity_h: z.number().min(0).max(24).default(8),
+  group_id: z.number().int().nullable().default(null),
 });
 
 export const userUpdateSchema = z.object({
@@ -41,6 +42,7 @@ export const userUpdateSchema = z.object({
   is_admin: z.boolean().optional(),
   daily_capacity_h: z.number().min(0).max(24).optional(),
   active: z.boolean().optional(),
+  group_id: z.number().int().nullable().optional(),
 });
 
 // 注意: 更新用スキーマは .partial() で作らない。zod 4 は optional の中でも default を適用するため、
@@ -59,6 +61,14 @@ export const categoryUpdateSchema = z.object({
   sort_order: z.number().int().optional(),
   active: z.boolean().optional(),
 });
+
+// グループは業務区分と同じ形
+export const groupSchema = categorySchema;
+export const groupUpdateSchema = categoryUpdateSchema;
+
+/** グループに属さない人・担当者のいないタスクの表示 */
+export const NO_GROUP_LABEL = 'グループなし';
+export const UNASSIGNED_LABEL = '未割当';
 
 export const projectCreateSchema = z.object({
   name: z.string().min(1).max(200),
@@ -130,6 +140,8 @@ export const kanbanMoveSchema = z.object({
   prev_id: z.number().int().nullable(),
   next_id: z.number().int().nullable(),
   version: z.number().int(),
+  /** 担当者のレーンをまたいで動かしたときだけ送る（null は未割当にする） */
+  assignee_id: z.number().int().nullable().optional(),
 });
 
 export const workLogUpsertSchema = z.object({

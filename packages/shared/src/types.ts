@@ -7,6 +7,17 @@ export interface User {
   is_admin: boolean;
   daily_capacity_h: number;
   active: boolean;
+  /** 所属グループ（未所属なら null） */
+  group_id: number | null;
+}
+
+/** ユーザーのグループ（チーム・課など）。管理者がマスタで登録する */
+export interface Group {
+  id: number;
+  name: string;
+  color: string;
+  sort_order: number;
+  active: boolean;
 }
 
 export interface Category {
@@ -79,6 +90,8 @@ export interface TaskRow extends Task {
   project_name: string | null;
   milestone_name: string | null;
   assignee_name: string | null;
+  /** 担当者の所属グループ */
+  assignee_group_id: number | null;
   category_name: string | null;
   category_color: string | null;
 }

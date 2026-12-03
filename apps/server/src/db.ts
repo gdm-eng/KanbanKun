@@ -183,6 +183,17 @@ export const MIGRATIONS: string[] = [
     UPDATE tasks SET kanban_rank = (SELECT COALESCE(MAX(kanban_rank), 0) + 1 FROM tasks) WHERE id = NEW.id;
   END;
   `,
+  // ユーザーのグループ（1人1グループ）。GROUPS は SQLite の予約語なので user_groups にする。
+  `
+  CREATE TABLE user_groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#64748b',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  ALTER TABLE users ADD COLUMN group_id INTEGER REFERENCES user_groups(id);
+  `,
 ];
 
 export function openDb(path: string): DB {

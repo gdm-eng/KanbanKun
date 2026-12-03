@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import type { User } from '@sps/shared';
-import { api, useMe, useUsers } from '../../api.ts';
+import { NO_GROUP_LABEL, type User } from '@sps/shared';
+import { api, useGroups, useMe, useUsers } from '../../api.ts';
 import { Field, fmtH, Loading, Modal } from '../../components/ui.tsx';
 
 export function UsersPage() {
   const me = useMe();
   const users = useUsers();
+  const groups = useGroups();
+  const groupName = (id: number | null) => groups.data?.find((g) => g.id === id)?.name;
   const [editing, setEditing] = useState<{ u?: User } | null>(null);
   if (me.data && !me.data.is_admin) return <p>管理者のみ利用できます</p>;
 
@@ -19,12 +21,13 @@ export function UsersPage() {
       <Loading q={users} />
       <div className="card overflow-x-auto">
         <table className="w-full">
-          <thead><tr><th className="th">ログインID</th><th className="th">名前</th><th className="th">権限</th><th className="th text-right">稼働上限/日</th><th className="th">状態</th></tr></thead>
+          <thead><tr><th className="th">ログインID</th><th className="th">名前</th><th className="th">グループ</th><th className="th">権限</th><th className="th text-right">稼働上限/日</th><th className="th">状態</th></tr></thead>
           <tbody>
             {users.data?.map((u) => (
               <tr key={u.id} className={`cursor-pointer hover:bg-slate-50 ${u.active ? '' : 'text-slate-400'}`} onClick={() => setEditing({ u })}>
                 <td className="td font-mono">{u.login_id}</td>
                 <td className="td">{u.name}</td>
+                <td className="td">{groupName(u.group_id) ?? <span className="text-slate-400">{NO_GROUP_LABEL}</span>}</td>
                 <td className="td">{u.is_admin ? '管理者' : '一般'}</td>
                 <td className="td text-right tabular-nums">{fmtH(u.daily_capacity_h)}</td>
                 <td className="td">{u.active ? '有効' : '無効'}</td>
@@ -39,7 +42,9 @@ export function UsersPage() {
 }
 
 function UserDialog({ u, isSelf, onClose }: { u?: User; isSelf: boolean; onClose: () => void }) {
+  const groups = useGroups();
   const [f, setF] = useState({
+    group_id: u?.group_id?.toString() ?? '',
     login_id: u?.login_id ?? '',
     name: u?.name ?? '',
     password: '',
@@ -49,7 +54,7 @@ function UserDialog({ u, isSelf, onClose }: { u?: User; isSelf: boolean; onClose
   });
   const save = useMutation({
     mutationFn: () => {
-      const common = { name: f.name, is_admin: f.is_admin, daily_capacity_h: Number(f.daily_capacity_h) };
+      const common = { name: f.name, is_admin: f.is_admin, daily_capacity_h: Number(f.daily_capacity_h), group_id: f.group_id ? Number(f.group_id) : null };
       if (!u) return api('POST', '/users', { ...common, login_id: f.login_id, password: f.password });
       return api('PUT', `/users/${u.id}`, { ...common, active: f.active, ...(f.password ? { password: f.password } : {}) });
     },
@@ -69,6 +74,14 @@ function UserDialog({ u, isSelf, onClose }: { u?: User; isSelf: boolean; onClose
           </Field>
           <Field label="稼働上限（時間/日）">
             <input className="input" type="number" min={0} max={24} step={0.5} value={f.daily_capacity_h} onChange={(e) => setF({ ...f, daily_capacity_h: e.target.value })} />
+          </Field>
+          <Field label="グループ">
+            <select className="input" value={f.group_id} onChange={(e) => setF({ ...f, group_id: e.target.value })}>
+              <option value="">{NO_GROUP_LABEL}</option>
+              {groups.data
+                ?.filter((g) => g.active || g.id === u?.group_id)
+                .map((g) => <option key={g.id} value={g.id}>{g.name}{g.active ? '' : '（無効）'}</option>)}
+            </select>
           </Field>
         </div>
         <div className="flex gap-6 text-sm">

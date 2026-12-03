@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { NO_PROJECT_LABEL, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@sps/shared';
-import { get, useCategories, useMe, useUsers } from '../api.ts';
+import { NO_GROUP_LABEL, NO_PROJECT_LABEL, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@sps/shared';
+import { get, useCategories, useGroups, useMe, useUsers } from '../api.ts';
 
 /** タスクの絞り込み条件。URL のクエリに持たせるので、絞り込んだ画面をそのままブックマーク・共有できる */
 export function useTaskFilters() {
@@ -20,6 +20,7 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
   const me = useMe();
   const users = useUsers();
   const categories = useCategories();
+  const groups = useGroups();
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
 
   return (
@@ -34,6 +35,11 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
         {me.data && <option value={me.data.id}>自分</option>}
         <option value="none">未割当</option>
         {users.data?.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+      </select>
+      <select className="input w-auto" value={params.get('group_id') ?? ''} onChange={(e) => set('group_id', e.target.value)}>
+        <option value="">全グループ</option>
+        <option value="none">{NO_GROUP_LABEL}（未割当を含む）</option>
+        {groups.data?.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
       <select className="input w-auto" value={params.get('category_id') ?? ''} onChange={(e) => set('category_id', e.target.value)}>
         <option value="">全業務区分</option>

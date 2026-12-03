@@ -15,6 +15,9 @@
 | タスクテンプレート | ①単体の雛形（名前・説明・業務区分・予定工数）②タスクセット（複数タスク＋依存＋相対日程）。既存のマイルストーンに、基準日を指定して追加する |
 | 実績工数 | 日付ごとに時間を記録（日報形式）。タスクの実績＝合計 |
 | 進捗率の集計 | マイルストーン/プロジェクトは予定工数で加重平均（工数が未入力なら単純平均） |
+| グループ | 管理者がマスタで登録する（例: 開発課/営業課）。1人が1つのグループに入る（ユーザー画面で設定）。タスクのグループは担当者の今の所属で決まる。一覧・カンバン・ガントで絞り込める |
+| カンバンのレーン | 「なし / グループ / 担当者」で横に区切れる（設定はブラウザに保存）。担当者のレーンをまたいでドラッグすると担当者が変わる。グループのレーンはまたげない。タスクのあるレーンだけを出し、レーンは折りたためる |
+| ガントの表示 | 全体ガントは「プロジェクト別（プロジェクト → マイルストーン → タスク）」と「グループ別（グループ → 担当者 → タスク）」を切り替えられる（設定はブラウザに保存） |
 | 権限 | 全員が閲覧・編集できる。管理者だけがユーザー管理・休日設定をできる |
 | 認証 | Basic認証で一人ずつ別のID。ユーザーはDBで管理（bcryptでハッシュ化）。更新者を記録する |
 | 同期 | リロードで反映。同時編集は楽観ロック（versionカラム）で検知 |
@@ -37,7 +40,8 @@
 - 注意: Basic認証はHTTPだとパスワードが平文で流れる。社内LANでも、IIS側でHTTPSにする構成を推奨し、手順書に書く
 
 ## データモデル（主要テーブル）
-- `users`(id, login_id, name, password_hash, is_admin, daily_capacity_h, active)
+- `users`(id, login_id, name, password_hash, is_admin, daily_capacity_h, active, group_id)
+- `user_groups`(id, name, color, sort_order, active) ※グループ（GROUPS は SQLite の予約語なのでこの名前）
 - `projects`(id, name, description, start_date, end_date, status, version, updated_by, updated_at)
 - `milestones`(id, project_id, name, due_date, sort_order, version, …)
 - `categories`(id, name, color, sort_order, active) ※業務区分

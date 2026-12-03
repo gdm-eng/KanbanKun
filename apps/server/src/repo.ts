@@ -76,6 +76,11 @@ export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskR
     where.push('t.assignee_id = ?');
     params.push(Number(q.assignee_id));
   }
+  if (q.group_id === 'none') where.push('a.group_id IS NULL');
+  else if (q.group_id) {
+    where.push('a.group_id = ?');
+    params.push(Number(q.group_id));
+  }
   if (q.category_id === 'none') where.push('t.category_id IS NULL');
   else if (q.category_id) {
     where.push('t.category_id = ?');
@@ -108,7 +113,7 @@ export const TASK_ROW_SELECT = `
     COALESCE((SELECT SUM(w.hours) FROM work_logs w WHERE w.task_id = t.id), 0) AS actual_h,
     uu.name AS updated_by_name,
     m.project_id, m.name AS milestone_name, p.name AS project_name,
-    a.name AS assignee_name, c.name AS category_name, c.color AS category_color
+    a.name AS assignee_name, a.group_id AS assignee_group_id, c.name AS category_name, c.color AS category_color
   FROM tasks t
   LEFT JOIN milestones m ON m.id = t.milestone_id
   LEFT JOIN projects p ON p.id = m.project_id

@@ -26,6 +26,7 @@ interface UserRow {
   is_admin: number;
   daily_capacity_h: number;
   active: number;
+  group_id: number | null;
 }
 
 export function toUser(r: Omit<UserRow, 'password_hash'>): User {
@@ -36,6 +37,7 @@ export function toUser(r: Omit<UserRow, 'password_hash'>): User {
     is_admin: !!r.is_admin,
     daily_capacity_h: r.daily_capacity_h,
     active: !!r.active,
+    group_id: r.group_id ?? null,
   };
 }
 

@@ -49,6 +49,7 @@ npm workspaces のモノレポで、すべて TypeScript。
   - `kind='project' | 'task_set'`: `routes/structuredTemplates.ts`。マイルストーンとタスクを、基準日からの **稼働日** 数（`offset_days`/`duration_days`）で保存する。API 上は key で識別する（保存済みは `m<ID>` / `t<ID>`、新規は任意の文字列）。保存するたびに中身を丸ごと書き直す。テンプレートを使うときは `resolveRelativeDates` で休日を避けて日付を決める。
 - **タスク一覧の絞り込み:** `repo.ts` の `queryTasks` を、`GET /api/tasks` と Excel 出力の両方で使う。画面側は絞り込み条件を URL のクエリに持つ（`useTaskFilters`）。`project_id` か `include_closed=1` を指定しない限り、完了したプロジェクトは除外する。
 - **プロジェクトなしのタスク:** `tasks.milestone_id` は NULL を許す（カンバンから `POST /api/tasks` で作る）。タスクから milestones・projects へは必ず `LEFT JOIN` し、`TaskRow.project_id` などが null になる前提で書く。`project_id=none` で絞り込める。依存関係は設定できない。
+- **グループ:** `user_groups`（SQLite の予約語を避けた名前）と `users.group_id`（1人1グループ）。タスクのグループは担当者の今の所属で決まり、`TaskRow.assignee_group_id` に入る。`queryTasks` は `group_id`（`none` でグループなし・未割当）で絞り込める。カンバンの担当者レーンをまたぐ移動は `kanban-move` に `assignee_id` を送る。
 - **負荷ヒートマップ:** 画面側で shared の `computeWorkload` を使って計算する。予定工数を開始日〜期限の稼働日に均等に割り振り、週または月ごとに集計して、`daily_capacity_h × 稼働日数` と比べる。
 
 ### ビルドの注意点

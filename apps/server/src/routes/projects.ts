@@ -20,6 +20,7 @@ import {
   type TaskWorkDay,
   type ProjectSummary,
   type Task,
+  type TaskStatus,
 } from '@sps/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, tx, type DB } from '../db.ts';
@@ -169,6 +170,7 @@ export function projectRoutes(db: DB) {
   /**
    * タスク一覧（プロジェクト横断）。クエリ:
    * project_id, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
+   * group_id（担当者の所属グループ。none でグループなし）,
    * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）
    */
   app.get('/tasks', (c) => c.json(queryTasks(db, c.req.query())));
@@ -213,11 +215,19 @@ export function projectRoutes(db: DB) {
   /** カンバンでの移動（列＝状態の変更と、列内の並び順の変更） */
   app.post('/tasks/:id/kanban-move', async (c) => {
     const id = Number(c.req.param('id'));
-    const { status, prev_id, next_id, version } = parse(kanbanMoveSchema, await c.req.json());
+    const { status, prev_id, next_id, version, assignee_id } = parse(kanbanMoveSchema, await c.req.json());
     tx(db, () => {
       const t = getTask(id);
-      if (t.status !== status) {
-        updateVersioned(db, 'tasks', id, version, normalizeTask({ status }), c.get('user').id);
+      const patch: { status?: TaskStatus; assignee_id?: number | null } = {};
+      if (t.status !== status) patch.status = status;
+      if (assignee_id !== undefined && assignee_id !== t.assignee_id) {
+        if (assignee_id !== null && !get(db, 'SELECT 1 FROM users WHERE id = ?', assignee_id)) {
+          throw new HttpError(400, { error: '担当者が見つかりません', code: 'validation' });
+        }
+        patch.assignee_id = assignee_id;
+      }
+      if (Object.keys(patch).length) {
+        updateVersioned(db, 'tasks', id, version, normalizeTask(patch), c.get('user').id);
       }
       // 並び順は内容の変更ではないので version を進めない（開いている編集画面と衝突させない）
       const rank = kanbanRankBetween(db, id, prev_id, next_id);

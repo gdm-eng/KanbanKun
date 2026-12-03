@@ -1,8 +1,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { ProjectDetail, Task } from '@sps/shared';
-import { get, useCalendar } from '../api.ts';
-import { DependencyWarnings, GanttChart, HEAT_COLOR, HEAT_LEVELS, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { NO_GROUP_LABEL, type ProjectDetail, type Task, type User } from '@sps/shared';
+import { get, useCalendar, useGroups, useUsers } from '../api.ts';
+import {
+  DependencyWarnings,
+  GANTT_GROUP_BY_LABELS,
+  GanttChart,
+  HEAT_COLOR,
+  HEAT_LEVELS,
+  HideNonWorkdaysToggle,
+  useHideNonWorkdays,
+  ZoomSwitch,
+  type GanttGroupBy,
+  type Zoom,
+} from '../components/GanttChart.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { Loading } from '../components/ui.tsx';
 
@@ -12,6 +23,10 @@ export function GanttPage() {
   const [zoom, setZoom] = useState<Zoom>('week');
   const [hideNonWorkdays, setHideNonWorkdays] = useHideNonWorkdays();
   const [projectId, setProjectId] = useState('');
+  const [groupBy, setGroupBy] = useGanttGroupBy();
+  const [groupId, setGroupId] = useState('');
+  const users = useUsers();
+  const groups = useGroups();
   const q = useQuery({
     queryKey: ['gantt', includeClosed],
     queryFn: () => get<ProjectDetail[]>(`/gantt${includeClosed ? '?include_closed=1' : ''}`),
@@ -19,7 +34,11 @@ export function GanttPage() {
   const cal = useCalendar();
   const [editing, setEditing] = useState<Task | null>(null);
 
-  const projects = (q.data ?? []).filter((p) => !projectId || p.id === Number(projectId));
+  const projects = filterByGroup(
+    (q.data ?? []).filter((p) => !projectId || p.id === Number(projectId)),
+    groupId,
+    users.data ?? [],
+  );
 
   return (
     <div>
@@ -29,6 +48,22 @@ export function GanttPage() {
           <option value="">全プロジェクト</option>
           {q.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
+        <select className="input w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <option value="">全グループ</option>
+          <option value="none">{NO_GROUP_LABEL}（未割当を含む）</option>
+          {groups.data?.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+          {(Object.keys(GANTT_GROUP_BY_LABELS) as GanttGroupBy[]).map((g) => (
+            <button
+              key={g}
+              className={`px-3 py-1 text-sm ${groupBy === g ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
+              onClick={() => setGroupBy(g)}
+            >
+              {GANTT_GROUP_BY_LABELS[g]}
+            </button>
+          ))}
+        </div>
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={includeClosed} onChange={(e) => setIncludeClosed(e.target.checked)} /> 完了したものも表示
         </label>
@@ -41,13 +76,54 @@ export function GanttPage() {
       <Loading q={q} />
       {q.data && cal.data && (
         <>
-          <GanttChart projects={projects} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows onOpenTask={setEditing} />
+          <GanttChart projects={projects} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows groupBy={groupBy} onOpenTask={setEditing} />
           <DependencyWarnings projects={projects} />
         </>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
     </div>
   );
+}
+
+/**
+ * 担当者の所属グループでタスクを絞る（'none' はグループなし・未割当）。
+ * 絞り込んだときは、タスクの残らないマイルストーン・プロジェクトも隠す。
+ */
+function filterByGroup(projects: ProjectDetail[], groupId: string, users: User[]): ProjectDetail[] {
+  if (!groupId) return projects;
+  const groupOf = new Map(users.map((u) => [u.id, u.group_id]));
+  const match = (t: Task) => {
+    const g = t.assignee_id === null ? null : (groupOf.get(t.assignee_id) ?? null);
+    return groupId === 'none' ? g === null : g === Number(groupId);
+  };
+  return projects
+    .map((p) => ({
+      ...p,
+      milestones: p.milestones.map((m) => ({ ...m, tasks: m.tasks.filter(match) })).filter((m) => m.tasks.length > 0),
+    }))
+    .filter((p) => p.milestones.length > 0);
+}
+
+const GROUP_BY_KEY = 'ganttGroupBy';
+
+/** ガントの行の並べ方。ブラウザに覚えておく */
+function useGanttGroupBy() {
+  const [v, setV] = useState<GanttGroupBy>(() => {
+    try {
+      return localStorage.getItem(GROUP_BY_KEY) === 'group' ? 'group' : 'project';
+    } catch {
+      return 'project';
+    }
+  });
+  const change = (x: GanttGroupBy) => {
+    setV(x);
+    try {
+      localStorage.setItem(GROUP_BY_KEY, x);
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
+  return [v, change] as const;
 }
 
 export function GanttLegend() {

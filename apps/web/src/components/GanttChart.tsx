@@ -10,11 +10,15 @@ import {
   parseDate,
   startOfWeek,
   todayString,
+  NO_GROUP_LABEL,
+  UNASSIGNED_LABEL,
   type CalendarOverrides,
+  type Group,
   type ProjectDetail,
   type Task,
+  type User,
 } from '@sps/shared';
-import { api, useCategories, useUsers } from '../api.ts';
+import { api, useCategories, useGroups, useUsers } from '../api.ts';
 import { fmtDate } from './ui.tsx';
 
 export type Zoom = 'day' | 'week' | 'month';
@@ -41,7 +45,15 @@ function heatOpacity(hours: number) {
 type Row =
   | { type: 'project'; p: ProjectDetail }
   | { type: 'milestone'; p: ProjectDetail; m: ProjectDetail['milestones'][number] }
-  | { type: 'task'; p: ProjectDetail; t: Task };
+  /** グループ別の表示で使う見出し（グループ・担当者） */
+  | { type: 'group'; key: string; label: string; color?: string; count: number }
+  | { type: 'person'; key: string; label: string; count: number }
+  /** note: 行の右端に出す補足（プロジェクト別では担当者、グループ別ではプロジェクト名） */
+  | { type: 'task'; t: Task; note: string };
+
+/** 行の並べ方。プロジェクト → マイルストーン → タスク / グループ → 担当者 → タスク */
+export type GanttGroupBy = 'project' | 'group';
+export const GANTT_GROUP_BY_LABELS: Record<GanttGroupBy, string> = { project: 'プロジェクト別', group: 'グループ別' };
 
 interface Props {
   projects: ProjectDetail[];
@@ -51,6 +63,8 @@ interface Props {
   hideNonWorkdays?: boolean;
   /** 全体ガントではプロジェクトの行を出す */
   showProjectRows?: boolean;
+  /** 行の並べ方（既定はプロジェクト別） */
+  groupBy?: GanttGroupBy;
   onOpenTask: (t: Task) => void;
 }
 
@@ -108,8 +122,9 @@ interface Drag {
  * ガントチャート。左に名前の列、右に SVG のタイムライン。
  * バーをドラッグすると日付を移動、右端をドラッグすると期限を変更する。
  */
-export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false, showProjectRows, onOpenTask }: Props) {
+export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false, showProjectRows, groupBy = 'project', onOpenTask }: Props) {
   const users = useUsers();
+  const groups = useGroups();
   const categories = useCategories();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -127,6 +142,9 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
 
   // ---- 行と表示期間 ----
   const rows = useMemo(() => {
+    const userList = users.data ?? [];
+    const userName = (id: number | null) => userList.find((u) => u.id === id)?.name ?? '';
+    if (groupBy === 'group') return buildGroupRows(projects, userList, groups.data ?? [], collapsed);
     const out: Row[] = [];
     for (const p of projects) {
       if (showProjectRows) {
@@ -136,11 +154,11 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
       for (const m of p.milestones) {
         out.push({ type: 'milestone', p, m });
         if (collapsed.has(`m${m.id}`)) continue;
-        for (const t of m.tasks) out.push({ type: 'task', p, t });
+        for (const t of m.tasks) out.push({ type: 'task', t, note: userName(t.assignee_id) });
       }
     }
     return out;
-  }, [projects, collapsed, showProjectRows]);
+  }, [projects, collapsed, showProjectRows, groupBy, users.data, groups.data]);
 
   const { from, days, focus } = useMemo(() => {
     const dates: string[] = [];
@@ -243,7 +261,6 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
     }
   };
 
-  const userName = (id: number | null) => users.data?.find((u) => u.id === id)?.name;
   const catColor = (id: number | null) => categories.data?.find((c) => c.id === id)?.color;
 
   // ---- 描画 ----
@@ -329,6 +346,22 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                   </button>
                 );
               }
+              if (r.type === 'group' || r.type === 'person') {
+                const isGroup = r.type === 'group';
+                return (
+                  <button
+                    key={r.key}
+                    className={`flex w-full items-center gap-1 px-2 text-left text-sm ${isGroup ? 'bg-slate-100 font-bold' : 'font-semibold'}`}
+                    style={{ height: ROW_H, paddingLeft: isGroup ? 8 : 20 }}
+                    onClick={() => toggle(r.key)}
+                  >
+                    <span className="w-4 text-slate-500">{collapsed.has(r.key) ? '▸' : '▾'}</span>
+                    {r.type === 'group' && <span className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: r.color ?? '#cbd5e1' }} />}
+                    <span className="truncate">{r.label}</span>
+                    <span className="ml-auto shrink-0 text-xs font-normal text-slate-500">{r.count}件</span>
+                  </button>
+                );
+              }
               if (r.type === 'milestone') {
                 const key = `m${r.m.id}`;
                 return (
@@ -344,13 +377,13 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                 <button
                   key={`t${t.id}`}
                   className="flex w-full items-center gap-1.5 px-2 text-left text-sm hover:bg-slate-50"
-                  style={{ height: ROW_H, paddingLeft: showProjectRows ? 44 : 32 }}
+                  style={{ height: ROW_H, paddingLeft: showProjectRows || groupBy === 'group' ? 44 : 32 }}
                   onClick={() => onOpenTask(t)}
                   title={t.name}
                 >
                   {t.kind === 'wait' && <span className="shrink-0 rounded border border-dashed border-slate-400 px-0.5 text-[13px] text-slate-500">待ち</span>}
                   <span className={`truncate ${t.status === 'done' ? 'text-slate-400 line-through' : ''}`}>{t.name}</span>
-                  <span className="ml-auto shrink-0 text-xs text-slate-500">{userName(t.assignee_id) ?? ''}</span>
+                  <span className="ml-auto max-w-28 shrink-0 truncate text-xs text-slate-500">{r.note}</span>
                 </button>
               );
             })}
@@ -423,6 +456,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                   </g>
                 );
               }
+              if (r.type === 'group' || r.type === 'person') return null;
               if (r.type === 'milestone') {
                 if (!r.m.due_date) return null;
                 const cx = pointX(r.m.due_date);
@@ -516,6 +550,59 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
       </div>
     </div>
   );
+}
+
+/**
+ * グループ別の行。グループ（並び順どおり → グループなし → 未割当）→ 担当者（名前順）→ タスク（開始日順）。
+ * グループは担当者の今の所属で決める。
+ */
+function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[], collapsed: Set<string>): Row[] {
+  const userById = new Map(users.map((u) => [u.id, u]));
+  const items = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks.map((t) => ({ t, project: p.name }))));
+  const byGroup = new Map<string, Map<number, typeof items>>();
+  const unassigned: typeof items = [];
+  for (const it of items) {
+    const u = it.t.assignee_id === null ? undefined : userById.get(it.t.assignee_id);
+    if (!u) {
+      unassigned.push(it);
+      continue;
+    }
+    const gk = u.group_id === null ? 'g0' : `g${u.group_id}`;
+    const people = byGroup.get(gk) ?? new Map();
+    byGroup.set(gk, people);
+    people.set(u.id, [...(people.get(u.id) ?? []), it]);
+  }
+  const byDate = (a: (typeof items)[number], b: (typeof items)[number]) =>
+    (a.t.start_date ?? a.t.due_date ?? '9999').localeCompare(b.t.start_date ?? b.t.due_date ?? '9999') ||
+    (a.t.due_date ?? '9999').localeCompare(b.t.due_date ?? '9999') ||
+    a.t.id - b.t.id;
+
+  const out: Row[] = [];
+  const pushTasks = (list: typeof items) => {
+    for (const it of [...list].sort(byDate)) out.push({ type: 'task', t: it.t, note: it.project });
+  };
+  const heads = [
+    ...groups.map((g) => ({ key: `g${g.id}`, label: g.name, color: g.color })),
+    { key: 'g0', label: NO_GROUP_LABEL, color: undefined },
+  ];
+  for (const h of heads) {
+    const people = byGroup.get(h.key);
+    if (!people) continue;
+    const key = `G${h.key}`;
+    out.push({ type: 'group', key, label: h.label, color: h.color, count: [...people.values()].reduce((n, l) => n + l.length, 0) });
+    if (collapsed.has(key)) continue;
+    const sorted = [...people.entries()].sort(([a], [b]) => userById.get(a)!.name.localeCompare(userById.get(b)!.name, 'ja'));
+    for (const [uid, list] of sorted) {
+      const pk = `U${uid}`;
+      out.push({ type: 'person', key: pk, label: userById.get(uid)!.name, count: list.length });
+      if (!collapsed.has(pk)) pushTasks(list);
+    }
+  }
+  if (unassigned.length) {
+    out.push({ type: 'group', key: 'Gu', label: UNASSIGNED_LABEL, count: unassigned.length });
+    if (!collapsed.has('Gu')) pushTasks(unassigned);
+  }
+  return out;
 }
 
 /** 依存関係の日程違反を文章で出す */

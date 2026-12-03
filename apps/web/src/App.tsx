@@ -8,6 +8,7 @@ import { MyWeekPage } from './pages/MyWeekPage.tsx';
 import { TemplatesPage } from './pages/TemplatesPage.tsx';
 import { UsersPage } from './pages/admin/UsersPage.tsx';
 import { CategoriesPage } from './pages/admin/CategoriesPage.tsx';
+import { GroupsPage } from './pages/admin/GroupsPage.tsx';
 import { AccountPage } from './pages/AccountPage.tsx';
 import { GanttPage } from './pages/GanttPage.tsx';
 import { WorkloadPage } from './pages/WorkloadPage.tsx';
@@ -33,6 +34,7 @@ export function App() {
           {me.data?.is_admin && (
             <>
               <NavLink to="/admin/users" className={navClass}>ユーザー</NavLink>
+              <NavLink to="/admin/groups" className={navClass}>グループ</NavLink>
               <NavLink to="/admin/categories" className={navClass}>業務区分</NavLink>
               <NavLink to="/admin/calendar" className={navClass}>休日</NavLink>
             </>
@@ -53,6 +55,7 @@ export function App() {
           <Route path="/my-week" element={<MyWeekPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/admin/users" element={<UsersPage />} />
+          <Route path="/admin/groups" element={<GroupsPage />} />
           <Route path="/admin/categories" element={<CategoriesPage />} />
           <Route path="/admin/calendar" element={<CalendarPage />} />
           <Route path="/account" element={<AccountPage />} />
