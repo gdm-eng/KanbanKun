@@ -24,6 +24,7 @@ import {
   UNASSIGNED_LABEL,
   type TaskRow,
   type TaskStatus,
+  type User,
 } from '@sps/shared';
 import { api, get, useGroups, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
@@ -97,6 +98,28 @@ function useLaneMode() {
   return [mode, change] as const;
 }
 
+const SHOW_EMPTY_KEY = 'kanbanShowEmptyLanes';
+
+/** 担当者のレーンで、タスクのない人のレーンも出すか。ブラウザに覚えておく */
+function useShowEmptyLanes() {
+  const [show, setShow] = useState(() => {
+    try {
+      return localStorage.getItem(SHOW_EMPTY_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const change = (v: boolean) => {
+    setShow(v);
+    try {
+      localStorage.setItem(SHOW_EMPTY_KEY, v ? '1' : '0');
+    } catch {
+      /* 保存できなくても動作に影響しない */
+    }
+  };
+  return [show, change] as const;
+}
+
 interface MoveVars {
   t: TaskRow;
   status: TaskStatus;
@@ -116,6 +139,7 @@ export function KanbanPage() {
   const users = useUsers();
   const groups = useGroups();
   const [laneMode, setLaneMode] = useLaneMode();
+  const [showEmpty, setShowEmpty] = useShowEmptyLanes();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TaskRow | null>(null);
   const [creating, setCreating] = useState(false);
@@ -165,14 +189,22 @@ export function KanbanPage() {
       { key: 'u', label: UNASSIGNED_LABEL },
     ].filter((l) => used.has(l.key));
   } else {
+    // タスクのない人も出すときは、絞り込み（担当者・グループ）に合う有効なユーザーを全員出す
+    const fAssignee = params.get('assignee_id') ?? '';
+    const fGroup = params.get('group_id') ?? '';
+    const matchesFilter = (u: User) =>
+      u.active &&
+      (!fAssignee || fAssignee === String(u.id)) &&
+      (!fGroup || (fGroup === 'none' ? u.group_id === null : fGroup === String(u.group_id)));
     const people = (users.data ?? [])
-      .filter((u) => used.has(`p${u.id}`))
+      .filter((u) => used.has(`p${u.id}`) || (showEmpty && matchesFilter(u)))
       .sort((a, b) => groupIndex(a.group_id) - groupIndex(b.group_id) || a.name.localeCompare(b.name, 'ja'));
     lanes = people.map((u) => {
       const g = groupList.find((x) => x.id === u.group_id);
       return { key: `p${u.id}`, label: u.name, sub: g?.name ?? NO_GROUP_LABEL, color: g?.color, assigneeId: u.id };
     });
-    if (used.has('u')) lanes.push({ key: 'u', label: UNASSIGNED_LABEL, assigneeId: null });
+    const unassignedMatches = (!fAssignee || fAssignee === 'none') && (!fGroup || fGroup === 'none');
+    if (used.has('u') || (showEmpty && unassignedMatches)) lanes.push({ key: 'u', label: UNASSIGNED_LABEL, assigneeId: null });
   }
   const laneByKey = new Map(lanes.map((l) => [l.key, l]));
 
@@ -274,6 +306,11 @@ export function KanbanPage() {
         <h1 className="text-lg font-bold">カンバン</h1>
         <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>＋ タスクを追加</button>
         <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+          {laneMode === 'person' && (
+            <label className="mr-2 flex items-center gap-1">
+              <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
+            </label>
+          )}
           レーン
           <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
             {(Object.keys(LANE_MODE_LABELS) as LaneMode[]).map((m) => (
