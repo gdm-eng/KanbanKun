@@ -51,6 +51,7 @@ export function ProjectListPage() {
   const sortKey = (search.get('sort') as SortKey | null) ?? 'start_date';
   const desc = search.get('dir') === 'desc';
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<ProjectSummary | null>(null);
   const [fromTemplate, setFromTemplate] = useState(false);
 
   const toggleStatus = (s: ProjectStatus) => {
@@ -114,7 +115,7 @@ export function ProjectListPage() {
       <Loading q={projects} />
       {projects.data && (
         <>
-          <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　見出しを押すと並べ替えます</p>
+          <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　行を押すと編集、名前を押すと詳細を開きます。見出しを押すと並べ替えます</p>
           <div className="card overflow-x-auto">
             <table className="w-full min-w-[1000px]">
               <thead>
@@ -135,9 +136,9 @@ export function ProjectListPage() {
               </thead>
               <tbody>
                 {rows.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
+                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setEditing(p)}>
                     <td className="td max-w-80">
-                      <Link className="font-medium text-blue-700 hover:underline" to={`/projects/${p.id}`}>{p.name}</Link>
+                      <Link className="font-medium text-blue-700 hover:underline" to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
                       {p.description && <div className="truncate text-xs text-slate-500" title={p.description}>{p.description}</div>}
                     </td>
                     <td className="td whitespace-nowrap">
@@ -167,6 +168,7 @@ export function ProjectListPage() {
         </>
       )}
       {creating && <ProjectDialog onClose={() => setCreating(false)} />}
+      {editing && <ProjectDialog project={editing} onClose={() => setEditing(null)} />}
       {fromTemplate && <FromTemplateDialog onClose={() => setFromTemplate(false)} />}
     </div>
   );
