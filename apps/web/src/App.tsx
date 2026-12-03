@@ -18,6 +18,10 @@ import { CalendarPage } from './pages/admin/CalendarPage.tsx';
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-700/60 hover:text-white'}`;
 
+/** 設定・管理系のタブ（少し小さく、控えめに） */
+const subNavClass = ({ isActive }: { isActive: boolean }) =>
+  `rounded-md px-2 py-1 text-xs font-medium ${isActive ? 'bg-slate-600 text-white' : 'text-slate-400 hover:bg-slate-700/60 hover:text-white'}`;
+
 export function App() {
   const me = useMe();
   return (
@@ -32,16 +36,21 @@ export function App() {
           <NavLink to="/kanban" className={navClass}>カンバン</NavLink>
           <NavLink to="/workload" className={navClass}>負荷</NavLink>
           <NavLink to="/my-week" className={navClass}>実績入力</NavLink>
-          <NavLink to="/templates" className={navClass}>テンプレート</NavLink>
-          {me.data?.is_admin && (
-            <>
-              <NavLink to="/admin/users" className={navClass}>ユーザー</NavLink>
-              <NavLink to="/admin/groups" className={navClass}>グループ</NavLink>
-              <NavLink to="/admin/categories" className={navClass}>業務区分</NavLink>
-              <NavLink to="/admin/calendar" className={navClass}>休日</NavLink>
-            </>
-          )}
-          <NavLink to="/account" className={(s) => `ml-auto ${navClass(s)}`}>
+          {/* 設定・管理系は右側にまとめ、ふだん使う画面と分ける */}
+          {/* 見出し文字は置かない（タブと間違えて押してしまうため）。枠の色で区別する */}
+          <div className="ml-auto flex flex-wrap items-center gap-1 rounded-lg bg-slate-900/50 px-1 py-1">
+            <NavLink to="/templates" className={subNavClass}>テンプレート</NavLink>
+            {me.data?.is_admin && (
+              <>
+                <NavLink to="/admin/users" className={subNavClass}>ユーザー</NavLink>
+                <NavLink to="/admin/groups" className={subNavClass}>グループ</NavLink>
+                <NavLink to="/admin/categories" className={subNavClass}>業務区分</NavLink>
+                <NavLink to="/admin/calendar" className={subNavClass}>休日</NavLink>
+              </>
+            )}
+          </div>
+          <span className="mx-1 h-5 w-px bg-slate-600" aria-hidden />
+          <NavLink to="/account" className={navClass}>
             {me.data?.name ?? ''}
           </NavLink>
         </div>
