@@ -17,7 +17,7 @@ npx vitest run -t "循環"                                # テスト名で絞�
 npm run typecheck    # shared・server・web の tsc（すべて noEmit）
 npm run build        # vite build（apps/web/dist）→ tsup（apps/server/dist/index.js）
 npm start            # node apps/server/dist/index.js（API とビルド済み画面を同じポートで配信）
-npm run pack         # build してから release/ に本番用 zip（dist＋exceljs の node_modules 同梱）を作る。本番サーバーでは npm install できない
+npm run pack         # build してから release/ に本番用 zip（dist＋exceljs の node_modules＋LICENSE＋THIRD-PARTY-NOTICES.txt。NOTICES は本番用依存のライセンス本文から自動生成）を作る。本番サーバーでは npm install できない
 node apps/server/dist/index.js user <ログインID> <名前> <パスワード> [--admin]   # ユーザー作成
 node apps/server/dist/index.js passwd <ログインID> <パスワード>                  # パスワード再設定
 ```

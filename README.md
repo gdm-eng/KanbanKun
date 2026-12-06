@@ -41,6 +41,7 @@ npm run pack
 
 ビルドしてから `release/some-projects-scheduling-<日付>-<コミット>.zip` を作ります。
 中身はビルド済みの `apps/server/dist`・`apps/web/dist` と、実行に必要な `node_modules`（Excel 出力に使う exceljs とその依存）です。
+ほかに、このソフトの `LICENSE` と、同梱するライブラリの著作権表示とライセンス本文をまとめた `THIRD-PARTY-NOTICES.txt` も入れます。
 作った zip は GitHub の [Releases](https://github.com/gdm-eng/Some-Projects-Scheduling/releases) にも置いています。
 
 ### サーバーに置いて起動する

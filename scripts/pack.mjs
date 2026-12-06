@@ -7,7 +7,7 @@
 // 中身は開発時と同じフォルダ構成（apps/server/dist, apps/web/dist, node_modules）なので、
 // README の起動・ユーザー作成・NSSM のコマンドがそのまま使える。
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +59,8 @@ run('npm install --omit=dev --no-audit --no-fund', stage);
 
 // 3. ドキュメント
 cpSync(join(root, 'README.md'), join(stage, 'README.md'));
+cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+writeFileSync(join(stage, 'THIRD-PARTY-NOTICES.txt'), thirdPartyNotices());
 writeFileSync(
   join(stage, 'VERSION.txt'),
   `${name}\ncommit: ${execSync('git rev-parse HEAD', { cwd: root }).toString().trim()}\nbuilt: ${new Date().toISOString()}\nnode (build): ${process.version}\n`,
@@ -70,3 +72,54 @@ rmSync(zip, { force: true });
 const tar = process.platform === 'win32' ? `"${join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')}"` : 'bsdtar';
 run(`${tar} -a -c -f "${name}.zip" "${name}"`, outDir);
 console.log(`\n作成しました: ${zip}`);
+
+// zip に入るサードパーティ製ライブラリの著作権表示とライセンス本文をまとめる。
+// 対象は (a) 開発環境の本番用依存（dev でないもの。画面とサーバーのバンドルに入る React・Hono・zod など）と
+// (b) zip に同梱する node_modules（exceljs とその依存）。バンドルに実際に入らなかったものが混ざっても害はないので、多めに拾う。
+function thirdPartyNotices() {
+  const pkgs = new Map(); // "name@version" -> パッケージのフォルダ
+  for (const base of [root, stage]) {
+    const lock = JSON.parse(readFileSync(join(base, 'package-lock.json'), 'utf8')).packages;
+    for (const [key, info] of Object.entries(lock)) {
+      if (!key.includes('node_modules/') || info.link || info.dev || info.devOptional) continue;
+      const dir = join(base, key);
+      if (!existsSync(join(dir, 'package.json'))) continue; // 別の OS 向けの optional など、入っていないもの
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      if (pkg.name?.startsWith('@sps/')) continue;
+      pkgs.set(`${pkg.name}@${pkg.version}`, dir);
+    }
+  }
+
+  const sections = [...pkgs.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, dir]) => {
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      const license =
+        typeof pkg.license === 'string'
+          ? pkg.license
+          : (pkg.license?.type ?? pkg.licenses?.map((l) => l.type ?? l).join(' OR ') ?? '記載なし');
+      const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url;
+      const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
+      const files = readdirSync(dir)
+        .filter((f) => /^(licen[cs]e|copying|notice)/i.test(f) && statSync(join(dir, f)).isFile())
+        .sort();
+      const head = [`${id}`, `License: ${license}`];
+      if (author) head.push(`Author: ${author}`);
+      if (repo ?? pkg.homepage) head.push(`Source: ${repo ?? pkg.homepage}`);
+      const body = files.length
+        ? files.map((f) => readFileSync(join(dir, f), 'utf8').trim()).join('\n\n')
+        : '（パッケージにライセンス本文のファイルが含まれていません。上記のライセンス表記のみ記載します）';
+      return `${head.join('\n')}\n\n${body}`;
+    });
+
+  const rule = '\n\n' + '-'.repeat(78) + '\n\n';
+  return (
+    'THIRD-PARTY SOFTWARE NOTICES\n\n' +
+    'この配布物には、以下のサードパーティ製ソフトウェアが含まれています。\n' +
+    'This distribution includes the following third-party software.\n' +
+    `(${sections.length} packages)` +
+    rule +
+    sections.join(rule) +
+    '\n'
+  );
+}
