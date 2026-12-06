@@ -77,10 +77,10 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   }
 
   if (!basePath) return app;
-  // basePath の下にまとめて載せる。/kanbankun は /kanbankun/ に転送する（<base href> と相対パスを正しく解決させるため）
+  // basePath の下にまとめて載せる。/kanbankun は /kanbankun/ に転送する（<base href> と相対パスを正しく解決させるため）。
+  // basePath の外（/ を含む）は何も返さない（404）
   const outer = new Hono();
   outer.get(basePath, (c) => c.redirect(`${basePath}/`));
   outer.route(basePath, app);
-  outer.get('/', (c) => c.redirect(`${basePath}/`));
   return outer;
 }

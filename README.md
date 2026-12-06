@@ -121,7 +121,7 @@ ProxyPassReverse /kanbankun http://127.0.0.1:3000/kanbankun
 
 - パスの頭を外さずにそのまま転送します（`BASE_PATH` と同じ `/kanbankun` を両側に書く）。
 - ログイン（Basic 認証）はアプリ側で行うので、Apache 側でこのパスに認証をかけないでください。
-- `BASE_PATH` を付けると、`http://<サーバー名>:3000/` に直接来たアクセスは `/kanbankun/` に転送されます。
+- `BASE_PATH` を付けると、`/kanbankun` の外（`http://<サーバー名>:3000/` を含む）では何も表示しません（404）。
 
 ### バックアップ
 

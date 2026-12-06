@@ -61,14 +61,13 @@ describe('BASE_PATH', () => {
     expect((await app.request('/kanbankun/api/me')).status).toBe(401);
   });
 
-  it('/kanbankun と / は /kanbankun/ に転送し、ほかのパスでは配信しない', async () => {
+  it('/kanbankun は /kanbankun/ に転送し、/ を含むほかのパスでは配信しない', async () => {
     const app = makeApp('/kanbankun');
-    for (const path of ['/kanbankun', '/']) {
-      const res = await app.request(path);
-      expect(res.status, path).toBe(302);
-      expect(res.headers.get('Location')).toBe('/kanbankun/');
+    const res = await app.request('/kanbankun');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/kanbankun/');
+    for (const path of ['/', '/projects', '/api/me', '/assets/app.js', '/kanbankunx/']) {
+      expect((await app.request(path, { headers: AUTH })).status, path).toBe(404);
     }
-    expect((await app.request('/api/me', { headers: AUTH })).status).toBe(404);
-    expect((await app.request('/assets/app.js', { headers: AUTH })).status).toBe(404);
   });
 });
