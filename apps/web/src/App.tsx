@@ -14,6 +14,7 @@ import { AccountPage } from './pages/AccountPage.tsx';
 import { GanttPage } from './pages/GanttPage.tsx';
 import { WorkloadPage } from './pages/WorkloadPage.tsx';
 import { CalendarPage } from './pages/admin/CalendarPage.tsx';
+import { BackupPage } from './pages/admin/BackupPage.tsx';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-700/60 hover:text-white'}`;
@@ -47,6 +48,7 @@ export function App() {
                 <NavLink to="/admin/categories" className={subNavClass}>業務区分</NavLink>
                 <NavLink to="/admin/project-categories" className={subNavClass}>プロジェクト区分</NavLink>
                 <NavLink to="/admin/calendar" className={subNavClass}>休日</NavLink>
+                <NavLink to="/admin/backup" className={subNavClass}>バックアップ</NavLink>
               </>
             )}
           </div>
@@ -72,6 +74,7 @@ export function App() {
           <Route path="/admin/categories" element={<CategoriesPage />} />
           <Route path="/admin/project-categories" element={<ProjectCategoriesPage />} />
           <Route path="/admin/calendar" element={<CalendarPage />} />
+          <Route path="/admin/backup" element={<BackupPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="*" element={<p>ページが見つかりません</p>} />
         </Routes>

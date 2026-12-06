@@ -125,7 +125,11 @@ ProxyPassReverse /kanbankun http://127.0.0.1:3000/kanbankun
 
 ### バックアップ
 
-`data/app.db`（と同じ場所の `app.db-wal`）をコピーするだけです。止めずにコピーする場合は、次のコマンドで一貫したコピーが取れます。
+管理者は、画面右上の「バックアップ」から、動かしたままの DB をファイル（`kanbankun-backup-日付-時刻.db`）としてダウンロードできます。戻し方も同じ画面に書いてあります。
+
+サーバー上で取る場合は、次の方法もあります。
+
+アプリを止めていれば、`data/app.db`（と同じ場所の `app.db-wal`）をコピーするだけです。止めずにコピーする場合は、次のコマンドで一貫したコピーが取れます。
 
 ```powershell
 node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/app.db').exec(\"VACUUM INTO 'backup.db'\")"

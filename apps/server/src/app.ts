@@ -13,6 +13,7 @@ import { structuredTemplateRoutes } from './routes/structuredTemplates.ts';
 import { calendarRoutes } from './routes/calendar.ts';
 import { dashboardRoutes } from './routes/dashboard.ts';
 import { exportRoutes } from './routes/export.ts';
+import { backupRoutes } from './routes/backup.ts';
 
 export interface AppOptions {
   /** ビルド済みフロント（apps/web/dist）の場所。あれば同じポートで配信する */
@@ -55,6 +56,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   api.route('/', calendarRoutes(db));
   api.route('/', dashboardRoutes(db));
   api.route('/', exportRoutes(db));
+  api.route('/', backupRoutes(db));
   api.all('*', (c) => c.json({ error: 'APIが見つかりません' }, 404));
   app.route('/api', api);
 
