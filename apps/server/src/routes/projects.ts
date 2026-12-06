@@ -3,6 +3,7 @@ import {
   aggregateProgress,
   dependencySchema,
   isOverdue,
+  nextMilestone,
   kanbanMoveSchema,
   wouldCreateCycle,
   type Dependency,
@@ -36,6 +37,9 @@ function checkProjectCategory(db: DB, id: number | null | undefined) {
     throw new HttpError(400, { error: 'プロジェクト区分が見つかりません', code: 'validation' });
   }
 }
+/** SQLite の datetime('now','localtime') と同じ形の今の日時 */
+const nowLocal = (db: DB) => get<{ v: string }>(db, "SELECT datetime('now','localtime') AS v")!.v;
+
 const MILESTONE_SELECT = `SELECT m.*, uu.name AS updated_by_name FROM milestones m LEFT JOIN users uu ON uu.id = m.updated_by`;
 
 export function projectRoutes(db: DB) {
@@ -53,18 +57,27 @@ export function projectRoutes(db: DB) {
     const projects = all<Project>(db, `${PROJECT_SELECT} ORDER BY p.status = 'closed', p.start_date IS NULL, p.start_date, p.id`);
     const tasks = all<Task & { project_id: number }>(
       db,
-      `SELECT t.kind, t.status, t.progress, t.estimate_h, t.due_date, m.project_id,
+      `SELECT t.kind, t.status, t.progress, t.estimate_h, t.due_date, t.milestone_id, m.project_id,
          COALESCE((SELECT SUM(w.hours) FROM work_logs w WHERE w.task_id = t.id), 0) AS actual_h
        FROM tasks t JOIN milestones m ON m.id = t.milestone_id`,
+    );
+    const milestones = all<Pick<Milestone, 'id' | 'project_id' | 'name' | 'due_date'>>(
+      db,
+      'SELECT id, project_id, name, due_date FROM milestones ORDER BY sort_order, id',
     );
     const overrides = calendarOverrides(db);
     const now = today();
     const byProject = Map.groupBy(tasks, (t) => t.project_id);
+    const byMilestone = Map.groupBy(tasks, (t) => t.milestone_id);
+    const msByProject = Map.groupBy(milestones, (m) => m.project_id);
     const result: ProjectSummary[] = projects.map((p) => {
       const ts = byProject.get(p.id) ?? [];
       const work = ts.filter((t) => t.kind === 'work');
+      const ms = (msByProject.get(p.id) ?? []).map((m) => ({ ...m, tasks: byMilestone.get(m.id) ?? [] }));
       return {
         ...p,
+        next_milestone: nextMilestone(ms, now),
+        milestone_count: ms.length,
         progress: aggregateProgress(ts),
         planned_progress: plannedProgress(p.start_date, p.end_date, now, overrides),
         task_count: work.length,
@@ -80,7 +93,11 @@ export function projectRoutes(db: DB) {
   app.post('/projects', async (c) => {
     const input = parse(projectCreateSchema, await c.req.json());
     checkProjectCategory(db, input.category_id);
-    const id = insert(db, 'projects', { ...input, updated_by: c.get('user').id });
+    const id = insert(db, 'projects', {
+      ...input,
+      status_note_updated_at: input.status_note ? nowLocal(db) : undefined,
+      updated_by: c.get('user').id,
+    });
     return c.json(get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id), 201);
   });
 
@@ -139,7 +156,14 @@ export function projectRoutes(db: DB) {
     const id = Number(c.req.param('id'));
     const { version, ...patch } = parse(projectUpdateSchema, await c.req.json());
     checkProjectCategory(db, patch.category_id);
-    updateVersioned(db, 'projects', id, version, patch, c.get('user').id);
+    tx(db, () => {
+      const before = get<{ status_note: string }>(db, 'SELECT status_note FROM projects WHERE id = ?', id);
+      updateVersioned(db, 'projects', id, version, patch, c.get('user').id);
+      // 進捗状況の説明を書き換えたときだけ、その日時を残す
+      if (patch.status_note !== undefined && patch.status_note !== before?.status_note) {
+        run(db, "UPDATE projects SET status_note_updated_at = datetime('now','localtime') WHERE id = ?", id);
+      }
+    });
     return c.json(get<Project>(db, `${PROJECT_SELECT} WHERE p.id = ?`, id));
   });
 

@@ -49,3 +49,19 @@ export function plannedProgress(
 export function isOverdue(t: { status: string; due_date: string | null }, today: string): boolean {
   return t.status !== 'done' && !!t.due_date && t.due_date < today;
 }
+
+/**
+ * 次のマイルストーン（今いるところ）。並び順で最初の、まだ済んでいないもの。
+ * 済んでいる = タスクがあってすべて完了、またはタスクがなく期日が今日より前。
+ */
+export function nextMilestone<M extends { id: number; name: string; due_date: string | null; tasks: readonly ProgressInput[] }>(
+  milestones: readonly M[],
+  today: string,
+): { id: number; name: string; due_date: string | null; index: number; progress: number | null } | null {
+  const i = milestones.findIndex((m) =>
+    m.tasks.length ? m.tasks.some((t) => t.status !== 'done') : !m.due_date || m.due_date >= today,
+  );
+  if (i < 0) return null;
+  const m = milestones[i];
+  return { id: m.id, name: m.name, due_date: m.due_date, index: i + 1, progress: aggregateProgress(m.tasks) };
+}

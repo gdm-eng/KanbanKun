@@ -16,6 +16,7 @@ import {
 } from '@kanbankun/shared';
 import { api, dateOrNull, get, numOrNull, useGroups, useProjectCategories } from '../api.ts';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
+import { StatusNoteEditor } from '../components/StatusNote.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';
 import { CategoryHours, GroupStatus, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
 
@@ -202,6 +203,7 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
     end_date: project?.end_date ?? '',
     status: (project?.status ?? 'active') as ProjectStatus,
     category_id: project?.category_id?.toString() ?? '',
+    status_note: project?.status_note ?? '',
   });
   const projectCategories = useProjectCategories();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -239,6 +241,9 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
           </Field>
         </div>
         <Field label="説明"><textarea className="input min-h-20" value={f.description} onChange={set('description')} /></Field>
+        <Field label="進捗状況（今どうなっているか）">
+          <StatusNoteEditor value={f.status_note} onChange={(v) => setF((s) => ({ ...s, status_note: v }))} />
+        </Field>
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={save.isPending}>保存</button>
           <button type="button" className="btn" onClick={onClose}>キャンセル</button>

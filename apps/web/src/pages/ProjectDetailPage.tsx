@@ -8,6 +8,7 @@ import { GanttLegend } from './GanttPage.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
 import { ProjectDialog } from './ProjectsPage.tsx';
+import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
 
 export function ProjectDetailPage() {
   const id = Number(useParams().id);
@@ -56,6 +57,15 @@ export function ProjectDetailPage() {
         </div>
       </div>
       {p.description && <p className="mb-4 whitespace-pre-wrap text-sm text-slate-700">{p.description}</p>}
+      {p.status_note && (
+        <div className="card mb-4 p-3 text-sm">
+          <div className="mb-1 flex items-center gap-2">
+            <span className="font-semibold">進捗状況</span>
+            <StatusNoteDate at={p.status_note_updated_at} />
+          </div>
+          <StatusNote note={p.status_note} />
+        </div>
+      )}
 
       <div className="mb-3 flex items-center gap-3">
         <div className="inline-flex overflow-hidden rounded-md border border-slate-300">

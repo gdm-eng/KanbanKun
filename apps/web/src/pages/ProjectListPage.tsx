@@ -1,20 +1,44 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
+import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, todayString, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
 import { get, useProjectCategories } from '../api.ts';
 import { CategoryChip, fmtDate, fmtH, Loading, ProgressBar } from '../components/ui.tsx';
 import { ScheduleDiff } from '../components/Dashboard.tsx';
 import { FromTemplateDialog, ProjectDialog } from './ProjectsPage.tsx';
+import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
+
+/** 次のマイルストーン（今いるところ）。「2/4 試作」と期日。期日を過ぎていれば赤 */
+function NextMilestoneCell({ p }: { p: ProjectSummary }) {
+  const m = p.next_milestone;
+  if (!m) {
+    return <span className="text-xs text-slate-400">{p.milestone_count ? 'すべて完了' : '—'}</span>;
+  }
+  const late = !!m.due_date && m.due_date < todayString();
+  return (
+    <div className="whitespace-nowrap">
+      <div>
+        <span className="mr-1 text-xs text-slate-500">{m.index}/{p.milestone_count}</span>
+        <span className="font-medium">{m.name}</span>
+      </div>
+      <div className={`text-xs ${late ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+        期日 {fmtDate(m.due_date)}
+        {m.progress != null && <span className="ml-2 text-slate-500">{Math.round(m.progress)}%</span>}
+      </div>
+    </div>
+  );
+}
 
 /** 並べ替えられる列 */
-type SortKey = 'name' | 'category' | 'status' | 'start_date' | 'end_date' | 'progress' | 'diff' | 'tasks' | 'overdue' | 'estimate_h' | 'actual_h' | 'updated_at';
+type SortKey = 'name' | 'category' | 'status' | 'next_milestone' | 'start_date' | 'end_date' | 'progress' | 'diff' | 'tasks' | 'overdue' | 'estimate_h' | 'actual_h' | 'updated_at';
 
 /** 並べ替えに使う値。null は向きによらず末尾に置く */
 const sortValue: Record<SortKey, (p: ProjectSummary, categoryOrder: Map<number, number>) => string | number | null> = {
   name: (p) => p.name,
   category: (p, order) => (p.category_id === null ? null : (order.get(p.category_id) ?? Infinity)),
   status: (p) => PROJECT_STATUSES.indexOf(p.status),
+  // 次のマイルストーンの期日の近い順（期日なし・マイルストーンなしは末尾）
+  next_milestone: (p) => p.next_milestone?.due_date ?? null,
   start_date: (p) => p.start_date,
   end_date: (p) => p.end_date,
   progress: (p) => p.progress,
@@ -73,7 +97,7 @@ export function ProjectListPage() {
   const rows = (projects.data ?? [])
     .filter((p) => statuses.has(p.status))
     .filter((p) => !categoryParam || (categoryParam === 'none' ? p.category_id === null : String(p.category_id) === categoryParam))
-    .filter((p) => words.every((w) => `${p.name} ${p.description}`.toLowerCase().includes(w)))
+    .filter((p) => words.every((w) => `${p.name} ${p.description} ${p.status_note}`.toLowerCase().includes(w)))
     .sort((a, b) => {
       const va = value(a, categoryOrder);
       const vb = value(b, categoryOrder);
@@ -96,7 +120,7 @@ export function ProjectListPage() {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">プロジェクト</h1>
-        <input className="input w-60" placeholder="名前・説明で検索" value={q} onChange={(e) => update('q', e.target.value)} />
+        <input className="input w-60" placeholder="名前・説明・進捗状況で検索" value={q} onChange={(e) => update('q', e.target.value)} />
         <select className="input w-auto" value={categoryParam} onChange={(e) => update('category', e.target.value)} aria-label="区分">
           <option value="">全区分</option>
           <option value="none">{NO_PROJECT_CATEGORY_LABEL}</option>
@@ -117,12 +141,14 @@ export function ProjectListPage() {
         <>
           <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　行を押すと編集、名前を押すと詳細を開きます。見出しを押すと並べ替えます</p>
           <div className="card overflow-x-auto">
-            <table className="w-full min-w-[1000px]">
+            <table className="w-full min-w-[1400px]">
               <thead>
                 <tr>
                   {th('name', 'プロジェクト')}
                   {th('category', '区分')}
                   {th('status', '状態')}
+                  {th('next_milestone', '次のマイルストーン')}
+                  <th className="th whitespace-nowrap">進捗状況</th>
                   {th('start_date', '開始')}
                   {th('end_date', '終了')}
                   {th('progress', '進捗（線＝予定）')}
@@ -145,6 +171,17 @@ export function ProjectListPage() {
                       {p.category_name ? <CategoryChip name={p.category_name} color={p.category_color} /> : <span className="text-xs text-slate-400">—</span>}
                     </td>
                     <td className="td whitespace-nowrap">{PROJECT_STATUS_LABELS[p.status]}</td>
+                    <td className="td"><NextMilestoneCell p={p} /></td>
+                    <td className="td min-w-64 max-w-md align-top text-sm">
+                      {p.status_note ? (
+                        <>
+                          <StatusNote note={p.status_note} className="line-clamp-4" />
+                          <StatusNoteDate at={p.status_note_updated_at} />
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.start_date)}</td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.end_date)}</td>
                     <td className="td"><ProgressBar value={p.progress} planned={p.planned_progress} /></td>
@@ -160,7 +197,7 @@ export function ProjectListPage() {
                   </tr>
                 ))}
                 {rows.length === 0 && (
-                  <tr><td className="td text-center text-slate-400" colSpan={12}>条件に合うプロジェクトがありません</td></tr>
+                  <tr><td className="td text-center text-slate-400" colSpan={14}>条件に合うプロジェクトがありません</td></tr>
                 )}
               </tbody>
             </table>

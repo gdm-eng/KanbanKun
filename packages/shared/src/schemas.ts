@@ -80,6 +80,7 @@ export const projectCreateSchema = z.object({
   end_date: optDate,
   status: z.enum(PROJECT_STATUSES).default('active'),
   category_id: z.number().int().nullable().optional(),
+  status_note: z.string().max(5000).default(''),
 });
 export const projectUpdateSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -88,6 +89,7 @@ export const projectUpdateSchema = z.object({
   end_date: optDate,
   status: z.enum(PROJECT_STATUSES).optional(),
   category_id: z.number().int().nullable().optional(),
+  status_note: z.string().max(5000).optional(),
   version: z.number().int(),
 });
 

@@ -49,9 +49,16 @@ export interface Project extends Audit {
   category_id: number | null;
   category_name?: string | null;
   category_color?: string | null;
+  /** 今の進捗状況の説明（複数行。[[ ]] で囲んだところは青字で表示する） */
+  status_note: string;
+  /** status_note を最後に変えた日時。一度も書いていなければ null */
+  status_note_updated_at: string | null;
 }
 
 export interface ProjectSummary extends Project {
+  /** 次のマイルストーン（今いるところ）。マイルストーンがない、またはすべて済んでいれば null */
+  next_milestone: NextMilestone | null;
+  milestone_count: number;
   progress: number | null;
   planned_progress: number | null;
   task_count: number;
@@ -59,6 +66,15 @@ export interface ProjectSummary extends Project {
   overdue_count: number;
   estimate_h: number;
   actual_h: number;
+}
+
+export interface NextMilestone {
+  id: number;
+  name: string;
+  due_date: string | null;
+  /** 何番目か（1始まり） */
+  index: number;
+  progress: number | null;
 }
 
 export interface Milestone extends Audit {

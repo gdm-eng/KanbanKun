@@ -219,6 +219,11 @@ export const MIGRATIONS: string[] = [
     ('開発', '#3b82f6', 1), ('改造', '#f59e0b', 2), ('その他', '#64748b', 3);
   ALTER TABLE projects ADD COLUMN category_id INTEGER REFERENCES project_categories(id);
   `,
+  // プロジェクトの進捗状況の説明（複数行。[[ ]] で囲んだところは青字で表示）と、その最終更新日時
+  `
+  ALTER TABLE projects ADD COLUMN status_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE projects ADD COLUMN status_note_updated_at TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {
