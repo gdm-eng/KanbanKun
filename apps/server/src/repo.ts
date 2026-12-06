@@ -60,7 +60,8 @@ export const TASK_SELECT = `
  * タスク一覧（プロジェクト横断）。一覧画面と Excel 出力で共通。クエリ:
  * project_id（none でプロジェクトなし）, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
  * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）,
- * done_since（完了タスクはこの日以降に完了したものだけ）
+ * done_since（完了タスクはこの日以降に完了したものだけ）,
+ * todo_start_to（未着手のタスクは、開始日（なければ期限）がこの日以前のものだけ。どちらもなければ残す）
  */
 export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskRow[] {
   const where: string[] = [];
@@ -104,6 +105,11 @@ export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskR
     // 完了タスクは、この日以降に完了したものだけ
     where.push("(t.status <> 'done' OR t.completed_at IS NULL OR substr(t.completed_at, 1, 10) >= ?)");
     params.push(q.done_since);
+  }
+  if (q.todo_start_to) {
+    // 未着手のタスクは、開始日（なければ期限）がこの日までのものだけ。日付のないタスクと、未着手以外は残す
+    where.push("(t.status <> 'todo' OR COALESCE(t.start_date, t.due_date) IS NULL OR COALESCE(t.start_date, t.due_date) <= ?)");
+    params.push(q.todo_start_to);
   }
   if (q.q) {
     where.push("t.name LIKE ? ESCAPE '\\'");

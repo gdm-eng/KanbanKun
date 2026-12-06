@@ -69,3 +69,23 @@ describe('完了日時', () => {
     expect((await call('GET', '/api/tasks')).body).toHaveLength(3);
   });
 });
+
+describe('todo_start_to（未着手タスクの先読みの期間）', () => {
+  it('開始日（なければ期限）が先の未着手タスクだけを除く', async () => {
+    const to = addDays(today, 14);
+    const mk = async (name: string, extra: object) => (await call('POST', '/api/tasks', { name, ...extra })).body.id as number;
+    const soon = await mk('もうすぐ開始', { start_date: addDays(today, 3) });
+    const edge = await mk('ちょうど境目', { start_date: to });
+    const later = await mk('先に開始', { start_date: addDays(today, 30) });
+    const dueLater = await mk('開始日なし・期限が先', { due_date: addDays(today, 60) });
+    const dueSoon = await mk('開始日なし・期限が近い', { due_date: addDays(today, 5) });
+    const noDate = await mk('日付なし', {});
+    const startedEarly = await mk('先の予定だが着手済み', { start_date: addDays(today, 30), status: 'doing' });
+
+    const ids = (await call('GET', `/api/tasks?todo_start_to=${to}`)).body.map((t: { id: number }) => t.id);
+    expect(ids).toEqual(expect.arrayContaining([soon, edge, dueSoon, noDate, startedEarly]));
+    expect(ids).not.toContain(later);
+    expect(ids).not.toContain(dueLater);
+    expect((await call('GET', '/api/tasks')).body).toHaveLength(7);
+  });
+});

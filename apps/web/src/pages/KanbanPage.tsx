@@ -119,25 +119,23 @@ function useStoredFlag(key: string) {
   return [show, change] as const;
 }
 
-/** 完了列に出す期間（完了してからの日数）。0 はすべて */
-const DONE_DAYS_OPTIONS = [7, 14, 30, 0] as const;
-const DONE_DAYS_KEY = 'kanbanDoneDays';
-const DEFAULT_DONE_DAYS = 7;
+/** 日数の選択肢。0 はすべて表示 */
+const DAYS_OPTIONS = [7, 14, 30, 0] as const;
 
-/** 完了から何日までのタスクを出すか。ブラウザに覚えておく */
-function useDoneDays() {
+/** 日数の選択をブラウザに覚えておく（完了列の期間・未着手列の先読みの期間） */
+function useStoredDays(key: string, defaultDays: number) {
   const [days, setDays] = useState<number>(() => {
     try {
-      const v = Number(localStorage.getItem(DONE_DAYS_KEY) ?? DEFAULT_DONE_DAYS);
-      return (DONE_DAYS_OPTIONS as readonly number[]).includes(v) ? v : DEFAULT_DONE_DAYS;
+      const v = Number(localStorage.getItem(key) ?? defaultDays);
+      return (DAYS_OPTIONS as readonly number[]).includes(v) ? v : defaultDays;
     } catch {
-      return DEFAULT_DONE_DAYS;
+      return defaultDays;
     }
   });
   const change = (v: number) => {
     setDays(v);
     try {
-      localStorage.setItem(DONE_DAYS_KEY, String(v));
+      localStorage.setItem(key, String(v));
     } catch {
       /* 保存できなくても動作に影響しない */
     }
@@ -156,12 +154,17 @@ interface MoveVars {
 
 export function KanbanPage() {
   const { params } = useTaskFilters();
-  const [doneDays, setDoneDays] = useDoneDays();
+  // 完了列は、完了してから何日までを出すか（既定 7日）
+  const [doneDays, setDoneDays] = useStoredDays('kanbanDoneDays', 7);
+  // 未着手列は、開始日が今日から何日先までのものを出すか（既定 すべて）
+  const [todoDays, setTodoDays] = useStoredDays('kanbanTodoDays', 0);
   // カンバンでは状態の絞り込みは使わない（列そのものが状態）
   const q = new URLSearchParams(params);
   q.delete('status');
   // 完了列には、完了から doneDays 日以内のものだけ出す
   if (doneDays > 0) q.set('done_since', addDays(todayString(), -doneDays));
+  // 未着手列には、開始日（なければ期限）が todoDays 日先までのものだけ出す（日付のないタスクは出す）
+  if (todoDays > 0) q.set('todo_start_to', addDays(todayString(), todoDays));
   const key = ['tasks', 'kanban', q.toString()];
   const tasks = useQuery({ queryKey: key, queryFn: () => get<TaskRow[]>(`/tasks?${q}`) });
   const users = useUsers();
@@ -346,10 +349,18 @@ export function KanbanPage() {
         <h1 className="text-lg font-bold">カンバン</h1>
         <button className="btn btn-primary btn-sm" onClick={() => setCreating({})}>＋ タスクを追加</button>
         <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+          <label className="mr-2 flex items-center gap-1" title="開始日（なければ期限）がこれより先の未着手タスクは表示しません。日付のないタスクは表示します">
+            未着手のタスク
+            <select className="input w-auto py-0.5" value={todoDays} onChange={(e) => setTodoDays(Number(e.target.value))}>
+              {DAYS_OPTIONS.map((d) => (
+                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `開始が${d}日以内を表示`}</option>
+              ))}
+            </select>
+          </label>
           <label className="mr-2 flex items-center gap-1" title="これより前に完了したタスクは表示しません">
             完了したタスク
             <select className="input w-auto py-0.5" value={doneDays} onChange={(e) => setDoneDays(Number(e.target.value))}>
-              {DONE_DAYS_OPTIONS.map((d) => (
+              {DAYS_OPTIONS.map((d) => (
                 <option key={d} value={d}>{d === 0 ? 'すべて表示' : `${d}日以内を表示`}</option>
               ))}
             </select>
