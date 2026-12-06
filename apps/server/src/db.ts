@@ -224,6 +224,32 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE projects ADD COLUMN status_note TEXT NOT NULL DEFAULT '';
   ALTER TABLE projects ADD COLUMN status_note_updated_at TEXT;
   `,
+  // 節目ごとに保存した計画（その時点の日程の控え）。ガントで今の日程と比べる
+  `
+  CREATE TABLE schedule_baselines (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_schedule_baselines_project ON schedule_baselines(project_id);
+  CREATE TABLE schedule_baseline_tasks (
+    baseline_id INTEGER NOT NULL REFERENCES schedule_baselines(id) ON DELETE CASCADE,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    start_date TEXT,
+    due_date TEXT,
+    PRIMARY KEY (baseline_id, task_id)
+  );
+  CREATE INDEX idx_schedule_baseline_tasks_task ON schedule_baseline_tasks(task_id);
+  CREATE TABLE schedule_baseline_milestones (
+    baseline_id INTEGER NOT NULL REFERENCES schedule_baselines(id) ON DELETE CASCADE,
+    milestone_id INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    due_date TEXT,
+    PRIMARY KEY (baseline_id, milestone_id)
+  );
+  CREATE INDEX idx_schedule_baseline_milestones_milestone ON schedule_baseline_milestones(milestone_id);
+  `,
 ];
 
 export function openDb(path: string): DB {

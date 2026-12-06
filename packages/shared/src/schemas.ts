@@ -230,6 +230,21 @@ export const dependencySchema = z.object({
   successor_id: z.number().int(),
 });
 
+/** 日程の一括変更（連動ドラッグ・まとめてずらす・元に戻す）。1件でも衝突したら全部やめる */
+export const rescheduleSchema = z.object({
+  tasks: z
+    .array(
+      z
+        .object({ id: z.number().int(), version: z.number().int(), start_date: date.nullable(), due_date: date.nullable() })
+        .refine((t) => !t.start_date || !t.due_date || t.start_date <= t.due_date, '開始日が期限より後になっています'),
+    )
+    .max(5000),
+  milestones: z.array(z.object({ id: z.number().int(), version: z.number().int(), due_date: date.nullable() })).max(1000),
+});
+export type RescheduleInput = z.infer<typeof rescheduleSchema>;
+
+export const baselineCreateSchema = z.object({ name: z.string().trim().min(1).max(100) });
+
 export const calendarOverrideSchema = z.object({
   type: z.enum(['holiday', 'workday']),
   name: z.string().max(100).default(''),

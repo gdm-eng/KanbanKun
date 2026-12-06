@@ -5,7 +5,6 @@ import { get, useCalendar, useGroups, useUsers } from '../api.ts';
 import {
   ScheduleWarnings,
   GANTT_GROUP_BY_LABELS,
-  GanttChart,
   HEAT_COLOR,
   HEAT_LEVELS,
   HideNonWorkdaysToggle,
@@ -14,6 +13,7 @@ import {
   type GanttGroupBy,
   type Zoom,
 } from '../components/GanttChart.tsx';
+import { GanttSection } from '../components/GanttSection.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { Loading } from '../components/ui.tsx';
 
@@ -34,11 +34,8 @@ export function GanttPage() {
   const cal = useCalendar();
   const [editing, setEditing] = useState<Task | null>(null);
 
-  const projects = filterByGroup(
-    (q.data ?? []).filter((p) => !projectId || p.id === Number(projectId)),
-    groupId,
-    users.data ?? [],
-  );
+  const selected = (q.data ?? []).filter((p) => !projectId || p.id === Number(projectId));
+  const projects = filterByGroup(selected, groupId, users.data ?? []);
 
   return (
     <div>
@@ -76,7 +73,7 @@ export function GanttPage() {
       <Loading q={q} />
       {q.data && cal.data && (
         <>
-          <GanttChart projects={projects} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows groupBy={groupBy} onOpenTask={setEditing} />
+          <GanttSection projects={projects} allProjects={selected} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows groupBy={groupBy} onOpenTask={setEditing} />
           <ScheduleWarnings projects={projects} />
         </>
       )}
@@ -129,7 +126,7 @@ function useGanttGroupBy() {
 export function GanttLegend() {
   return (
     <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-      <span>バーをドラッグで日程を移動、右端をドラッグで期限を変更、クリックで編集</span>
+      <span>バーをドラッグで日程を移動、右端をドラッグで期限を変更（後続も同じ稼働日数だけ連動）、クリックで編集、右クリックで「このタスク以降をずらす」</span>
       <span><span className="mr-1 inline-block h-2.5 w-5 rounded-sm border border-dashed border-slate-500 align-middle" />待ちタスク</span>
       <span><span className="mr-1 inline-block h-2.5 w-5 rounded-sm border-2 border-red-600 align-middle" />期限超過</span>
       <span><span className="text-amber-500">◆</span> マイルストーン</span>

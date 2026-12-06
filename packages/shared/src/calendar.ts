@@ -54,6 +54,27 @@ export function nextWorkday(s: string, overrides: CalendarOverrides = new Map())
   return d;
 }
 
+/** 前の稼働日（当日が稼働日ならその日） */
+export function prevWorkday(s: string, overrides: CalendarOverrides = new Map()): string {
+  let d = s;
+  while (!isWorkday(d, overrides)) d = addDays(d, -1);
+  return d;
+}
+
+/** 稼働日を n 日ずらす（負なら前へ）。金曜の1日後は月曜。n=0 ならそのまま */
+export function shiftWorkdays(s: string, n: number, overrides: CalendarOverrides = new Map()): string {
+  let d = s;
+  for (let i = 0; i < n; i++) d = nextWorkday(addDays(d, 1), overrides);
+  for (let i = 0; i > n; i--) d = prevWorkday(addDays(d, -1), overrides);
+  return d;
+}
+
+/** a から b まで何稼働日ずれているか（b が後なら正）。金曜 → 月曜は 1 */
+export function workdayDiff(a: string, b: string, overrides: CalendarOverrides = new Map()): number {
+  if (a === b) return 0;
+  return a < b ? countWorkdays(addDays(a, 1), b, overrides) : -countWorkdays(addDays(b, 1), a, overrides);
+}
+
 /**
  * 稼働日を n 日進める。n=0 なら「s 以降の最初の稼働日」。
  * テンプレートの相対日程（開始日 + offset 稼働日）の計算に使う。

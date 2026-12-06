@@ -48,6 +48,8 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **次のマイルストーンと進捗状況:** プロジェクト一覧の「次のマイルストーン」は、shared の `nextMilestone` で決める（並び順で最初の、済んでいないもの。タスクがすべて完了、またはタスクがなく期日が過ぎていれば済んだとみなす）。「進捗状況」は `projects.status_note`（複数行）で、`[[ ]]` で囲んだところを青字で表示する（shared の `statusNote.ts`、画面は `components/StatusNote.tsx`）。内容が変わったときだけ、サーバーが `status_note_updated_at` を記録する。
 - **依存関係:** 終了→開始。同じプロジェクト内のタスク同士だけで、循環はサーバー側で拒否する（`wouldCreateCycle`）。日程が依存に反する場合（後続の開始日が先行の期限以前）は警告を出すだけで、保存は止めない。
 - **マイルストーンの期日超え:** マイルストーンは期日（`due_date`）だけを持ち、開始日はない。前のマイルストーンの時期から始まるタスクは問題にしない。未完了のタスクの期限（なければ開始日）が、属するマイルストーンの期日より後なら警告する（shared の `exceedsMilestone` / `milestoneOverruns`）。依存関係と同じく、警告だけで保存は止めない。警告はガント画面とプロジェクト詳細の `ScheduleWarnings` と、一覧の「期日超え」の印で出す。
+- **日程の連動:** ガントの日付変更は `components/GanttSection.tsx` が受け持つ（`GanttChart` は描画とドラッグだけ）。変更案（`SchedulePlan`）は shared の `reschedule.ts` で作る。後続は同じ **稼働日数** だけずらし、休日には置かず、完了したタスクは動かさない。後続の計算には絞り込み前の `allProjects` を使う（見えていない後続も動かすため）。保存は `POST /api/projects/:id/reschedule` で一括し、1件でも version が合わなければ全部やめる。元に戻すのも同じ API。
+- **計画の保存（ベースライン）:** `schedule_baselines` と、その時点の日付の控え `schedule_baseline_tasks` / `schedule_baseline_milestones`。今の日程との比較は、画面側で shared の `compareBaseline` を使って計算する。
 - **テンプレート:** `templates` テーブルを共有する、別々の2つの仕組みがある。
   - `kind='task'`（単体のタスク雛形）: `routes/templates.ts`、`/api/templates/tasks`。
   - `kind='project' | 'task_set'`: `routes/structuredTemplates.ts`。マイルストーンとタスクを、基準日からの **稼働日** 数（`offset_days`/`duration_days`）で保存する。API 上は key で識別する（保存済みは `m<ID>` / `t<ID>`、新規は任意の文字列）。保存するたびに中身を丸ごと書き直す。テンプレートを使うときは `resolveRelativeDates` で休日を避けて日付を決める。

@@ -7,6 +7,7 @@ import type { DB } from './db.ts';
 import { HttpError } from './errors.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { projectRoutes } from './routes/projects.ts';
+import { scheduleRoutes } from './routes/schedule.ts';
 import { templateRoutes } from './routes/templates.ts';
 import { workLogRoutes } from './routes/worklogs.ts';
 import { structuredTemplateRoutes } from './routes/structuredTemplates.ts';
@@ -50,6 +51,7 @@ export function createApp(db: DB, opts: AppOptions = {}) {
   const api = new Hono<AuthEnv>();
   api.route('/', adminRoutes(db));
   api.route('/', projectRoutes(db));
+  api.route('/', scheduleRoutes(db));
   api.route('/', workLogRoutes(db));
   api.route('/', templateRoutes(db));
   api.route('/', structuredTemplateRoutes(db));

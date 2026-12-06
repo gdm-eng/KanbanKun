@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { exceedsMilestone, isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
 import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
-import { ScheduleWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { ScheduleWarnings, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { GanttSection } from '../components/GanttSection.tsx';
 import { GanttLegend } from './GanttPage.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
@@ -83,7 +84,7 @@ export function ProjectDetailPage() {
         cal.data && (
           <>
             <GanttLegend />
-            <GanttChart projects={[p]} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} onOpenTask={(t) => setTaskDialog({ task: t })} />
+            <GanttSection key={p.id} projects={[p]} allProjects={[p]} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} onOpenTask={(t) => setTaskDialog({ task: t })} />
             <ScheduleWarnings projects={[p]} />
             <button className="btn mt-3" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
           </>

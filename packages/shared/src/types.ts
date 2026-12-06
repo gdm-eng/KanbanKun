@@ -146,6 +146,25 @@ export interface CalendarOverride {
   name: string;
 }
 
+/** 節目ごとに保存した計画（その時点の日程の控え） */
+export interface Baseline {
+  id: number;
+  project_id: number;
+  name: string;
+  created_by_name: string | null;
+  created_at: string;
+}
+export interface BaselineDetail extends Baseline {
+  tasks: { task_id: number; start_date: string | null; due_date: string | null }[];
+  milestones: { milestone_id: number; due_date: string | null }[];
+}
+
+/** 日程の一括変更の結果（元に戻すときに使う、更新後の version） */
+export interface RescheduleResult {
+  tasks: { id: number; version: number }[];
+  milestones: { id: number; version: number }[];
+}
+
 /** タスクの依存関係編集用 */
 export interface TaskDependencyInfo {
   predecessors: { id: number; name: string; due_date: string | null }[];

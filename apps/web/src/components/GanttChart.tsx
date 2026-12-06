@@ -1,5 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   addDays,
   dayOfWeek,
@@ -9,17 +8,21 @@ import {
   isOverdue,
   isWorkday,
   parseDate,
+  planCascade,
   startOfWeek,
   todayString,
   NO_GROUP_LABEL,
   UNASSIGNED_LABEL,
+  type BaselineComparison,
   type CalendarOverrides,
   type Group,
   type ProjectDetail,
+  type SchedulePlan,
   type Task,
+  type TaskComparison,
   type User,
 } from '@kanbankun/shared';
-import { api, useCategories, useGroups, useUsers } from '../api.ts';
+import { useCategories, useGroups, useUsers } from '../api.ts';
 import { fmtDate } from './ui.tsx';
 
 export type Zoom = 'day' | 'week' | 'month';
@@ -56,8 +59,10 @@ type Row =
 export type GanttGroupBy = 'project' | 'group';
 export const GANTT_GROUP_BY_LABELS: Record<GanttGroupBy, string> = { project: 'プロジェクト別', group: 'グループ別' };
 
-interface Props {
+export interface GanttChartProps {
   projects: ProjectDetail[];
+  /** 絞り込む前のプロジェクト。画面に出ていない後続も連動させるために使う */
+  allProjects: ProjectDetail[];
   zoom: Zoom;
   overrides: CalendarOverrides;
   /** 非稼働日（休日）の列を詰めて表示する */
@@ -67,6 +72,26 @@ interface Props {
   /** 行の並べ方（既定はプロジェクト別） */
   groupBy?: GanttGroupBy;
   onOpenTask: (t: Task) => void;
+  /** 確定前の変更案。元の位置を点線で残し、変わらないタスクは薄くする。この間はドラッグできない */
+  draft: SchedulePlan | null;
+  /** 保存した計画との比較（比べないときは null） */
+  comparison: BaselineComparison | null;
+  /** バーを動かし終えたとき。plan には後続の分も入っている */
+  onDragPlan: (project: ProjectDetail, plan: SchedulePlan, taskId: number) => void;
+  /** タスクを右クリックしたとき */
+  onTaskMenu: (t: Task, x: number, y: number) => void;
+}
+
+/** 稼働日数のずれの表示（+5日 / -2日） */
+export const fmtDelta = (n: number) => `${n > 0 ? '+' : ''}${n}日`;
+const deltaClass = (n: number) => (n > 0 ? 'fill-red-600' : n < 0 ? 'fill-emerald-700' : 'fill-slate-600');
+
+/** 計画と比べたときに、バーの右に出す文字 */
+function comparisonLabel(c: TaskComparison): { text: string; className: string } | null {
+  if (!c.base) return { text: '追加', className: 'fill-blue-700' };
+  if (c.endDelta) return { text: fmtDelta(c.endDelta), className: deltaClass(c.endDelta) };
+  if (c.startDelta) return { text: `開始 ${fmtDelta(c.startDelta)}`, className: deltaClass(c.startDelta) };
+  return null;
 }
 
 /**
@@ -121,9 +146,23 @@ interface Drag {
 
 /**
  * ガントチャート。左に名前の列、右に SVG のタイムライン。
- * バーをドラッグすると日付を移動、右端をドラッグすると期限を変更する。
+ * バーをドラッグすると日付を移動、右端をドラッグすると期限を変更する。後続も同じ稼働日数だけ一緒に動く。
+ * 保存と確定前の状態は GanttSection が持つ。
  */
-export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false, showProjectRows, groupBy = 'project', onOpenTask }: Props) {
+export function GanttChart({
+  projects,
+  allProjects,
+  zoom,
+  overrides,
+  hideNonWorkdays = false,
+  showProjectRows,
+  groupBy = 'project',
+  onOpenTask,
+  draft,
+  comparison,
+  onDragPlan,
+  onTaskMenu,
+}: GanttChartProps) {
   const users = useUsers();
   const groups = useGroups();
   const categories = useCategories();
@@ -174,6 +213,11 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
         }
       }
     }
+    // 確定前の変更案と、比べている計画の日程も入るようにする
+    for (const c of draft?.tasks ?? []) dates.push(...[c.after.start_date, c.after.due_date].filter((d) => d !== null));
+    for (const c of draft?.milestones ?? []) dates.push(c.after);
+    for (const c of comparison?.tasks.values() ?? []) dates.push(...[c.base?.start_date, c.base?.due_date].filter((d) => d != null));
+    for (const c of comparison?.milestones.values() ?? []) if (c.baseDue) dates.push(c.baseDue);
     dates.sort();
     // 最初に見せる位置: 予定の期間に今日が入っていれば今日、そうでなければ予定の最初
     const first = dates[0] ?? today;
@@ -183,7 +227,7 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
     if (zoom === 'month') from = `${from.slice(0, 7)}-01`;
     const to = addDays(last > today ? last : today, zoom === 'day' ? 14 : 45);
     return { from, days: eachDay(from, to), focus };
-  }, [projects, today, zoom]);
+  }, [projects, today, zoom, draft, comparison]);
 
   const axis = useMemo(
     () => buildAxis(days, hideNonWorkdays ? (d) => isWorkday(d, overrides) : () => true),
@@ -215,22 +259,39 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
   const W = cols.length * dw;
   const H = rows.length * ROW_H;
 
-  // ---- バー位置（ドラッグ中はずらして表示）。ずらす量は列の数（休日を詰めているときは稼働日の数） ----
+  // ---- バー位置。ドラッグ中と確定前は、変更案（後続の分も含む）の日付で表示する ----
   const shiftCols = drag ? Math.round(drag.dx / dw) : 0;
-  const taskSpan = (t: Task): { start: string; due: string } | null => {
-    let start = t.start_date ?? t.due_date;
-    let due = t.due_date ?? t.start_date;
-    if (!start || !due) return null;
-    if (drag?.taskId === t.id && shiftCols) {
-      if (drag.mode === 'move') {
-        start = axis.shift(start, shiftCols, 'start');
-        due = axis.shift(due, shiftCols, 'end');
-      } else {
-        due = axis.shift(due, shiftCols, 'end');
-        if (due < start) due = start;
-      }
-    }
-    return { start, due };
+  const dragId = drag?.taskId;
+  const dragMode = drag?.mode;
+  const dragged = useMemo(() => {
+    if (dragId === undefined || !dragMode || !shiftCols) return null;
+    const project = allProjects.find((p) => p.milestones.some((m) => m.tasks.some((t) => t.id === dragId)));
+    if (!project) return null;
+    const tasks = project.milestones.flatMap((m) => m.tasks);
+    const t = tasks.find((x) => x.id === dragId)!;
+    const byStart = dragMode === 'move' && t.start_date !== null;
+    const anchor = byStart ? t.start_date : t.due_date;
+    if (!anchor) return null;
+    const target = axis.shift(anchor, shiftCols, byStart ? 'start' : 'end');
+    return { project, plan: planCascade(tasks, project.dependencies, { id: dragId, mode: dragMode, target }, overrides) };
+  }, [allProjects, axis, dragId, dragMode, shiftCols, overrides]);
+  const plan = dragged?.plan ?? draft;
+  const planned = useMemo(
+    () => ({
+      tasks: new Map(plan?.tasks.map((c) => [c.id, c.after])),
+      milestones: new Map(plan?.milestones.map((c) => [c.id, c.after])),
+    }),
+    [plan],
+  );
+  const spanOf = (d: { start_date: string | null; due_date: string | null } | null | undefined) => {
+    const start = d?.start_date ?? d?.due_date;
+    const due = d?.due_date ?? d?.start_date;
+    return start && due ? { start, due } : null;
+  };
+  const taskSpan = (t: Task) => spanOf(planned.tasks.get(t.id) ?? t);
+  const barX = (s: { start: string; due: string }) => {
+    const x = before(s.start) * dw;
+    return { x, w: Math.max(4, (upto(s.due) - before(s.start)) * dw) };
   };
 
   const rowIndex = new Map<number, number>();
@@ -239,16 +300,11 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
   const taskById = new Map(allTasks.map((t) => [t.id, t]));
   const workDays = projects.flatMap((p) => p.work_days ?? []);
   const deps = projects.flatMap((p) => p.dependencies);
-  const violated = new Set(dependencyViolations(allTasks, deps).map((d) => `${d.predecessor_id}-${d.successor_id}`));
-
-  // ---- 保存 ----
-  const save = useMutation({
-    mutationFn: ({ t, start, due }: { t: Task; start: string | null; due: string | null }) =>
-      api('PUT', `/tasks/${t.id}`, { start_date: start, due_date: due, version: t.version }),
-  });
+  const violated = new Set(dependencyViolations(allTasks.map((t) => ({ ...t, ...planned.tasks.get(t.id) })), deps).map((d) => `${d.predecessor_id}-${d.successor_id}`));
 
   const onPointerDown = (e: ReactPointerEvent<SVGElement>, t: Task, mode: Drag['mode']) => {
     e.stopPropagation();
+    if (e.button !== 0 || draft) return;
     (e.currentTarget.ownerSVGElement ?? (e.currentTarget as unknown as SVGSVGElement)).setPointerCapture(e.pointerId);
     moved.current = false;
     setDrag({ taskId: t.id, mode, startX: e.clientX, dx: 0 });
@@ -262,17 +318,17 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
   const onPointerUp = () => {
     if (!drag) return;
     const t = taskById.get(drag.taskId);
-    const span = t && taskSpan(t);
     setDrag(null);
     if (!t) return;
     if (!moved.current) {
       onOpenTask(t);
       return;
     }
-    if (span && shiftCols) {
-      // 開始日だけ・期限だけのタスクは、持っている方だけを動かす
-      save.mutate({ t, start: t.start_date ? span.start : null, due: t.due_date ? span.due : null });
-    }
+    if (dragged?.plan.tasks.length) onDragPlan(dragged.project, dragged.plan, t.id);
+  };
+  const onContextMenu = (e: ReactMouseEvent, t: Task) => {
+    e.preventDefault();
+    if (!draft) onTaskMenu(t, e.clientX, e.clientY);
   };
 
   const catColor = (id: number | null) => categories.data?.find((c) => c.id === id)?.color;
@@ -392,7 +448,8 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
                   key={`t${t.id}`}
                   className="flex w-full items-center gap-1.5 px-2 text-left text-sm hover:bg-slate-50"
                   style={{ height: ROW_H, paddingLeft: showProjectRows || groupBy === 'group' ? 44 : 32 }}
-                  onClick={() => onOpenTask(t)}
+                  onClick={() => !draft && onOpenTask(t)}
+                  onContextMenu={(e) => onContextMenu(e, t)}
                   title={t.name}
                 >
                   {t.kind === 'wait' && <span className="shrink-0 rounded border border-dashed border-slate-400 px-0.5 text-[13px] text-slate-500">待ち</span>}
@@ -472,21 +529,56 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
               }
               if (r.type === 'group' || r.type === 'person') return null;
               if (r.type === 'milestone') {
-                if (!r.m.due_date) return null;
-                const cx = pointX(r.m.due_date);
+                const due = planned.milestones.get(r.m.id) ?? r.m.due_date;
+                const cmp = plan ? undefined : comparison?.milestones.get(r.m.id);
+                // ◇ 前の期日（確定前なら今の期日、比較中なら計画の期日）
+                const old = planned.milestones.has(r.m.id) ? r.m.due_date : (cmp?.baseDue ?? null);
+                const at = due ?? old ?? (cmp ? cmp.end : null);
+                if (!at) return null;
+                const cx = pointX(at);
+                const ox = old && old !== due ? pointX(old) : null;
                 const cy = y + ROW_H / 2;
+                const diamond = (x: number) => `M${x},${cy - 7} L${x + 7},${cy} L${x},${cy + 7} L${x - 7},${cy} Z`;
                 return (
                   <g key={`m${r.m.id}`}>
-                    <path d={`M${cx},${cy - 7} L${cx + 7},${cy} L${cx},${cy + 7} L${cx - 7},${cy} Z`} className="fill-amber-500" />
-                    <text x={cx + 10} y={cy + 5} className="fill-slate-600 text-[14px]">{fmtDate(r.m.due_date)}</text>
+                    {ox !== null && (
+                      <>
+                        <line x1={ox} x2={cx} y1={cy} y2={cy} className="stroke-slate-400" strokeDasharray="3 2" />
+                        <path d={diamond(ox)} className="fill-white stroke-slate-500" />
+                      </>
+                    )}
+                    {due && <path d={diamond(cx)} className="fill-amber-500" />}
+                    <text x={Math.max(cx, ox ?? cx) + 10} y={cy + 5} className="fill-slate-600 text-[14px]">
+                      {due && fmtDate(due)}
+                      {cmp?.dueDelta ? <tspan className={`font-semibold ${deltaClass(cmp.dueDelta)}`}> {fmtDelta(cmp.dueDelta)}</tspan> : null}
+                      {cmp?.end && (
+                        <tspan dx={8}>
+                          最終タスク {fmtDate(cmp.end)}
+                          {cmp.endDelta ? <tspan className={`font-semibold ${deltaClass(cmp.endDelta)}`}> {fmtDelta(cmp.endDelta)}</tspan> : null}
+                        </tspan>
+                      )}
+                    </text>
                   </g>
                 );
               }
               const t = r.t;
+              const cmp = plan ? undefined : comparison?.tasks.get(t.id);
+              const baseSpan = cmp?.changed ? spanOf(cmp.base) : null;
+              const base = baseSpan && barX(baseSpan);
+              // 計画の日程は、バーの下の細い線で出す（見やすいように、ずれたタスクだけ）
+              const baseLine = base && baseSpan && (
+                <rect x={base.x} y={y + ROW_H - 7} width={base.w} height={4} rx={1} className="fill-slate-400">
+                  <title>{`計画 ${baseSpan.start} 〜 ${baseSpan.due}`}</title>
+                </rect>
+              );
               const span = taskSpan(t);
-              if (!span) return null;
-              const x = before(span.start) * dw;
-              const w = Math.max(4, (upto(span.due) - before(span.start)) * dw);
+              if (!span) return baseLine ? <g key={`t${t.id}`}>{baseLine}</g> : null;
+              const { x, w } = barX(span);
+              const barY = y + (comparison ? 4 : 6);
+              const barH = ROW_H - (comparison ? 13 : 12);
+              const label = cmp && comparisonLabel(cmp);
+              const ghostSpan = planned.tasks.has(t.id) ? spanOf(t) : null;
+              const ghost = ghostSpan && barX(ghostSpan);
               const isWait = t.kind === 'wait';
               const done = t.status === 'done';
               const overdue = isOverdue(t, today);
@@ -494,42 +586,54 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
               const prog = done ? 100 : t.progress;
               const dragging = drag?.taskId === t.id;
               return (
-                <g key={`t${t.id}`} className={dragging ? 'opacity-80' : ''}>
+                <g key={`t${t.id}`} className={dragging ? 'opacity-80' : draft && !ghost ? 'opacity-30' : ''}>
+                  {ghost && (
+                    <rect x={ghost.x} y={barY} width={ghost.w} height={barH} rx={3} className="pointer-events-none fill-slate-100 stroke-slate-400" fillOpacity={0.6} strokeDasharray="3 2" />
+                  )}
+                  {baseLine}
                   <title>
                     {`${t.name}\n${span.start} 〜 ${span.due}${isWait ? '' : `\n進捗 ${prog}%`}${overdue ? '\n期限超過' : ''}`}
                   </title>
                   <rect
                     x={x}
-                    y={y + 6}
+                    y={barY}
                     width={w}
-                    height={ROW_H - 12}
+                    height={barH}
                     rx={3}
                     fill={isWait ? 'white' : color}
                     fillOpacity={isWait ? 1 : 0.35}
                     stroke={overdue ? '#dc2626' : isWait ? '#64748b' : color}
                     strokeWidth={overdue ? 2 : 1}
                     strokeDasharray={isWait ? '4 3' : undefined}
-                    className="cursor-grab"
+                    className={draft ? '' : 'cursor-grab'}
                     onPointerDown={(e) => onPointerDown(e, t, 'move')}
+                    onContextMenu={(e) => onContextMenu(e, t)}
                   />
                   {!isWait && prog > 0 && (
-                    <rect x={x} y={y + 6} width={(w * prog) / 100} height={ROW_H - 12} rx={3} fill={color} className="pointer-events-none" />
+                    <rect x={x} y={barY} width={(w * prog) / 100} height={barH} rx={3} fill={color} className="pointer-events-none" />
                   )}
                   {/* 右端: 期限の変更 */}
-                  {t.start_date && t.due_date && (
-                    <rect x={x + w - 6} y={y + 6} width={8} height={ROW_H - 12} fill="transparent" className="cursor-ew-resize" onPointerDown={(e) => onPointerDown(e, t, 'resize')} />
+                  {t.start_date && t.due_date && !draft && (
+                    <rect x={x + w - 6} y={barY} width={8} height={barH} fill="transparent" className="cursor-ew-resize" onPointerDown={(e) => onPointerDown(e, t, 'resize')} />
                   )}
                   {dragging && shiftCols !== 0 && (
                     <text x={x + w + 6} y={y + 20} className="fill-blue-700 text-[14px] font-semibold">
                       {fmtDate(span.start)}〜{fmtDate(span.due)}
                     </text>
                   )}
+                  {label && (
+                    // 依存関係の矢印の根元（8px）を避けて置く
+                    <text x={Math.max(x + w, base ? base.x + base.w : 0) + 12} y={y + 20} className={`pointer-events-none text-[13px] font-semibold ${label.className}`}>
+                      {label.text}
+                    </text>
+                  )}
                 </g>
               );
             })}
 
-            {/* 依存関係の矢印（先行の終わり → 後続の始まり） */}
+            {/* 依存関係の矢印（先行の終わり → 後続の始まり）。動かしている間は、関係するものだけを出す */}
             {deps.map((d) => {
+              if (plan && !planned.tasks.has(d.predecessor_id) && !planned.tasks.has(d.successor_id)) return null;
               const pi = rowIndex.get(d.predecessor_id);
               const si = rowIndex.get(d.successor_id);
               const p = taskById.get(d.predecessor_id);
