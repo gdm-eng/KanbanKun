@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
-import { addDays, todayString } from '@sps/shared';
+import { addDays, todayString } from '@kanbankun/shared';
 import { createApp } from './app.ts';
 import { clearAuthCache, hashPassword } from './auth.ts';
 import { MIGRATIONS, openDb, run, type DB } from './db.ts';

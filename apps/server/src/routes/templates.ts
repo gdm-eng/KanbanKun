@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { taskTemplateSchema, type Template } from '@sps/shared';
+import { taskTemplateSchema, type Template } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, tx, type DB } from '../db.ts';
 import { notFound, parse } from '../errors.ts';

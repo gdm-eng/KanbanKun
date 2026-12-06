@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { workLogUpsertSchema, type WorkLog } from '@sps/shared';
+import { workLogUpsertSchema, type WorkLog } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
 import { notFound, parse } from '../errors.ts';

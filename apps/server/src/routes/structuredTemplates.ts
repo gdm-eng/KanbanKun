@@ -16,7 +16,7 @@ import {
   type TemplateDetail,
   type TemplateStructure,
   type TemplateSummary,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, tx, type DB } from '../db.ts';
 import { HttpError, notFound, parse } from '../errors.ts';

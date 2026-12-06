@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addDays, todayString } from '@sps/shared';
+import { addDays, todayString } from '@kanbankun/shared';
 import { createApp } from './app.ts';
 import { clearAuthCache, hashPassword } from './auth.ts';
 import { get, openDb, run, type DB } from './db.ts';

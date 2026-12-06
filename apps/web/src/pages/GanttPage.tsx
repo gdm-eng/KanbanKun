@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NO_GROUP_LABEL, type ProjectDetail, type Task, type User } from '@sps/shared';
+import { NO_GROUP_LABEL, type ProjectDetail, type Task, type User } from '@kanbankun/shared';
 import { get, useCalendar, useGroups, useUsers } from '../api.ts';
 import {
   DependencyWarnings,

@@ -14,7 +14,7 @@ import {
   type TaskKind,
   type TaskStatus,
   type WorkLog,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { api, dateOrNull, get, numOrNull, useCategories, useTaskTemplates, useUsers } from '../api.ts';
 import { Field, fmtH, Modal } from './ui.tsx';
 

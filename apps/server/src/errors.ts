@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { ApiError } from '@sps/shared';
+import type { ApiError } from '@kanbankun/shared';
 
 export class HttpError extends Error {
   constructor(

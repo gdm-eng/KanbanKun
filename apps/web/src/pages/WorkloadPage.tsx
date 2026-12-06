@@ -15,7 +15,7 @@ import {
   type ProjectSummary,
   type TaskRow,
   type WorkloadCell,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { get, useCalendar, useCategories, useGroups, useUsers } from '../api.ts';
 import { VIZ } from '../components/Dashboard.tsx';
 import { fmtDate, fmtH, Loading, Modal } from '../components/ui.tsx';

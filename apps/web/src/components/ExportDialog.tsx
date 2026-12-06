@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { addDays, todayString, type ProjectSummary } from '@sps/shared';
+import { addDays, todayString, type ProjectSummary } from '@kanbankun/shared';
 import { get, useUsers } from '../api.ts';
 import { Field, Modal } from './ui.tsx';
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus, type ProjectSummary } from '@sps/shared';
+import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
 import { get, useProjectCategories } from '../api.ts';
 import { CategoryChip, fmtDate, fmtH, Loading, ProgressBar } from '../components/ui.tsx';
 import { ScheduleDiff } from '../components/Dashboard.tsx';

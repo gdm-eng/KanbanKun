@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { TASK_KIND_LABELS, TASK_KINDS, type TaskKind, type Template, type TemplateSummary } from '@sps/shared';
+import { TASK_KIND_LABELS, TASK_KINDS, type TaskKind, type Template, type TemplateSummary } from '@kanbankun/shared';
 import { api, get, numOrNull, useCategories, useTaskTemplates } from '../api.ts';
 import { StructuredTemplateEditor } from './TemplateEditor.tsx';
 import { CategoryChip, Field, fmtH, Loading, Modal } from '../components/ui.tsx';

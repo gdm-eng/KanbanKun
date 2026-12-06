@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, startOfWeek, UNASSIGNED_LABEL, type DashboardData, type DashboardGroup } from '@sps/shared';
+import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, startOfWeek, UNASSIGNED_LABEL, type DashboardData, type DashboardGroup } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, type DB } from '../db.ts';
 import { calendarOverrides, queryTasks, today } from '../repo.ts';

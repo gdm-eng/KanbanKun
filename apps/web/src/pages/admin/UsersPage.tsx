@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { NO_GROUP_LABEL, type User } from '@sps/shared';
+import { NO_GROUP_LABEL, type User } from '@kanbankun/shared';
 import { api, useGroups, useMe, useUsers } from '../../api.ts';
 import { Field, fmtH, Loading, Modal } from '../../components/ui.tsx';
 

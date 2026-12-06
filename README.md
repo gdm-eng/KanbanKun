@@ -1,6 +1,6 @@
-# プロジェクト進捗管理
+# Kanban君
 
-複数のプロジェクトを社内チームで進捗管理する Web アプリです。
+Kanban君（リポジトリ名・配布名は KanbanKun）は、複数のプロジェクトを社内チームで進捗管理する Web アプリです。
 プロジェクト → マイルストーン → タスク の3階層で、次のことができます。
 
 - ガントチャート（プロジェクト別・全体、日/週/月表示、ドラッグで日程変更、依存関係の矢印と日程の矛盾チェック）
@@ -39,10 +39,10 @@ npm run dev
 npm run pack
 ```
 
-ビルドしてから `release/some-projects-scheduling-<日付>-<コミット>.zip` を作ります。
+ビルドしてから `release/kanbankun-<日付>-<コミット>.zip` を作ります。
 中身はビルド済みの `apps/server/dist`・`apps/web/dist` と、実行に必要な `node_modules`（Excel 出力に使う exceljs とその依存）です。
 ほかに、このソフトの `LICENSE` と、同梱するライブラリの著作権表示とライセンス本文をまとめた `THIRD-PARTY-NOTICES.txt` も入れます。
-作った zip は GitHub の [Releases](https://github.com/gdm-eng/Some-Projects-Scheduling/releases) にも置いています。
+作った zip は GitHub の [Releases](https://github.com/gdm-eng/KanbanKun/releases) にも置いています。
 
 ### サーバーに置いて起動する
 
@@ -82,19 +82,19 @@ node apps/server/dist/index.js passwd admin 新しいパスワード
 [NSSM](https://nssm.cc/) を使うと、PC を再起動しても自動で起動します。管理者権限の PowerShell で:
 
 ```powershell
-nssm install ProjectScheduling "C:\Program Files\nodejs\node.exe" "apps\server\dist\index.js"
+nssm install KanbanKun "C:\Program Files\nodejs\node.exe" "apps\server\dist\index.js"
 ```
 
 ```powershell
-nssm set ProjectScheduling AppDirectory "<このフォルダのフルパス>"
+nssm set KanbanKun AppDirectory "<このフォルダのフルパス>"
 ```
 
 ```powershell
-nssm set ProjectScheduling AppEnvironmentExtra PORT=3000 DB_PATH=<このフォルダのフルパス>\data\app.db
+nssm set KanbanKun AppEnvironmentExtra PORT=3000 DB_PATH=<このフォルダのフルパス>\data\app.db
 ```
 
 ```powershell
-nssm start ProjectScheduling
+nssm start KanbanKun
 ```
 
 ### HTTPS について（推奨）

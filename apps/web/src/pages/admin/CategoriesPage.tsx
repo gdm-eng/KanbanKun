@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, type UseQueryResult } from '@tanstack/react-query';
-import type { Category } from '@sps/shared';
+import type { Category } from '@kanbankun/shared';
 import { api, useCategories, useMe, useProjectCategories } from '../../api.ts';
 import { Loading } from '../../components/ui.tsx';
 

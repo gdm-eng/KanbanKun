@@ -28,7 +28,7 @@ export function App() {
     <div className="min-h-screen">
       <header className="bg-slate-800">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-1 px-4 py-2">
-          <span className="mr-4 font-bold text-white">進捗管理</span>
+          <span className="mr-4 font-bold text-white">Kanban君</span>
           <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
           <NavLink to="/projects" className={navClass}>プロジェクト</NavLink>
           <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>

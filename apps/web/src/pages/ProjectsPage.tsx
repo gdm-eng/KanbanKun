@@ -13,7 +13,7 @@ import {
   type ProjectSummary,
   type DashboardData,
   type TemplateSummary,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { api, dateOrNull, get, numOrNull, useGroups, useProjectCategories } from '../api.ts';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';

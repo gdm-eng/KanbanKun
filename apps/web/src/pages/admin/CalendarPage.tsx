@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { dayOfWeek, eachDay, isWorkday, type CalendarOverride } from '@sps/shared';
+import { dayOfWeek, eachDay, isWorkday, type CalendarOverride } from '@kanbankun/shared';
 import { api, get, useMe } from '../../api.ts';
 import { Field, Loading } from '../../components/ui.tsx';
 

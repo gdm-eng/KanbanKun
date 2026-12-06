@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { categorySchema, categoryUpdateSchema, groupSchema, groupUpdateSchema, userCreateSchema, userUpdateSchema, type Category, type Group, type User } from '@sps/shared';
+import { categorySchema, categoryUpdateSchema, groupSchema, groupUpdateSchema, userCreateSchema, userUpdateSchema, type Category, type Group, type User } from '@kanbankun/shared';
 import { clearAuthCache, hashPassword, toUser, type AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
 import { forbidden, HttpError, notFound, parse } from '../errors.ts';

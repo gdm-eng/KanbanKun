@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import ExcelJS from 'exceljs';
-import { NO_PROJECT_LABEL as NO_PROJECT, TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus, type WorkLog } from '@sps/shared';
+import { NO_PROJECT_LABEL as NO_PROJECT, TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus, type WorkLog } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, type DB } from '../db.ts';
 import { queryTasks } from '../repo.ts';

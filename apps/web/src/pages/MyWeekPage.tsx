@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { addDays, NO_PROJECT_LABEL, dayOfWeek, startOfWeek, todayString, type TaskRow, type WorkLog } from '@sps/shared';
+import { addDays, NO_PROJECT_LABEL, dayOfWeek, startOfWeek, todayString, type TaskRow, type WorkLog } from '@kanbankun/shared';
 import { api, get, useMe } from '../api.ts';
 import { fmtDate, fmtH, Loading } from '../components/ui.tsx';
 

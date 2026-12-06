@@ -1,6 +1,6 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
-import type { User } from '@sps/shared';
+import type { User } from '@kanbankun/shared';
 import { get, type DB } from './db.ts';
 
 /** パスワードは scrypt（Node 標準）でハッシュ化する。形式: scrypt$<salt>$<hash> */
@@ -53,7 +53,7 @@ export function clearAuthCache() {
 
 export type AuthEnv = { Variables: { user: User } };
 
-const REALM = 'Basic realm="Project Scheduling", charset="UTF-8"';
+const REALM = 'Basic realm="KanbanKun", charset="UTF-8"';
 
 export function basicAuth(db: DB): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { calendarOverrideSchema, type CalendarOverride } from '@sps/shared';
+import { calendarOverrideSchema, type CalendarOverride } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, run, type DB } from '../db.ts';
 import { forbidden, HttpError, parse } from '../errors.ts';

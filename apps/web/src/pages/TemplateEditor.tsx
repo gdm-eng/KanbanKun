@@ -9,7 +9,7 @@ import {
   wouldCreateCycle,
   type TaskKind,
   type TemplateDetail,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { api, get, useCalendar, useCategories } from '../api.ts';
 import { Field, fmtDate, Loading } from '../components/ui.tsx';
 

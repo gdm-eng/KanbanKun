@@ -20,11 +20,11 @@ for (const p of ['apps/server/dist/index.js', 'apps/web/dist/index.html']) {
   if (!existsSync(join(root, p))) throw new Error(`${p} がありません。先に npm run build してください`);
 }
 
-// 名前: some-projects-scheduling-YYYYMMDD-<コミット>
+// 名前: kanbankun-YYYYMMDD-<コミット>
 const date = new Date().toISOString().slice(0, 10).replaceAll('-', '');
 const commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim();
 const dirty = execSync('git status --porcelain', { cwd: root }).toString().trim() !== '';
-const name = `some-projects-scheduling-${date}-${commit}${dirty ? '-dirty' : ''}`;
+const name = `kanbankun-${date}-${commit}${dirty ? '-dirty' : ''}`;
 
 const outDir = join(root, 'release');
 const stage = join(outDir, name);
@@ -44,7 +44,7 @@ writeFileSync(
   join(stage, 'package.json'),
   JSON.stringify(
     {
-      name: 'some-projects-scheduling',
+      name: 'kanbankun',
       private: true,
       type: 'module',
       engines: rootPkg.engines,
@@ -85,7 +85,7 @@ function thirdPartyNotices() {
       const dir = join(base, key);
       if (!existsSync(join(dir, 'package.json'))) continue; // 別の OS 向けの optional など、入っていないもの
       const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-      if (pkg.name?.startsWith('@sps/')) continue;
+      if (pkg.name?.startsWith('@kanbankun/')) continue;
       pkgs.set(`${pkg.name}@${pkg.version}`, dir);
     }
   }

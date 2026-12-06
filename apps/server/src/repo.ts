@@ -1,4 +1,4 @@
-import { todayString, type CalendarOverrides, type OverrideType, type TaskRow } from '@sps/shared';
+import { todayString, type CalendarOverrides, type OverrideType, type TaskRow } from '@kanbankun/shared';
 import { all, get, run, toSql, type DB } from './db.ts';
 import { conflict, notFound } from './errors.ts';
 

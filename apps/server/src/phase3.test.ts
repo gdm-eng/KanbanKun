@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
-import { addDays, startOfWeek, todayString } from '@sps/shared';
+import { addDays, startOfWeek, todayString } from '@kanbankun/shared';
 import { createApp } from './app.ts';
 import { clearAuthCache, hashPassword } from './auth.ts';
 import { openDb, run, type DB } from './db.ts';

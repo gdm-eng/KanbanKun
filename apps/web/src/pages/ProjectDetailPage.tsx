@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@sps/shared';
+import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
 import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
 import { DependencyWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { GanttLegend } from './GanttPage.tsx';

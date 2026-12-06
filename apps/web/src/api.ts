@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, ProjectCategory, Template, User } from '@sps/shared';
+import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, ProjectCategory, Template, User } from '@kanbankun/shared';
 
 export class ApiErr extends Error {
   constructor(

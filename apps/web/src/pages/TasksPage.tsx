@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { isOverdue, NO_GROUP_LABEL, NO_PROJECT_LABEL, todayString, UNASSIGNED_LABEL, type Group, type TaskRow, type User } from '@sps/shared';
+import { isOverdue, NO_GROUP_LABEL, NO_PROJECT_LABEL, todayString, UNASSIGNED_LABEL, type Group, type TaskRow, type User } from '@kanbankun/shared';
 import { get, useGroups, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { exportUrl } from '../components/ExportDialog.tsx';

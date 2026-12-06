@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { TASK_STATUS_LABELS, type TaskStatus } from '@sps/shared';
+import { TASK_STATUS_LABELS, type TaskStatus } from '@kanbankun/shared';
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {

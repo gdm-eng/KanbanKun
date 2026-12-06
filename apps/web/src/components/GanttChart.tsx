@@ -17,7 +17,7 @@ import {
   type ProjectDetail,
   type Task,
   type User,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { api, useCategories, useGroups, useUsers } from '../api.ts';
 import { fmtDate } from './ui.tsx';
 

@@ -26,7 +26,7 @@ import {
   type TaskRow,
   type TaskStatus,
   type User,
-} from '@sps/shared';
+} from '@kanbankun/shared';
 import { api, get, useGroups, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { TaskFilterBar, useTaskFilters } from '../components/TaskFilters.tsx';

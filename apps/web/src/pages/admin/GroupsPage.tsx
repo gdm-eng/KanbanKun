@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import type { Group } from '@sps/shared';
+import type { Group } from '@kanbankun/shared';
 import { api, useGroups, useMe, useUsers } from '../../api.ts';
 import { Loading } from '../../components/ui.tsx';
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 概要
 
-複数のプロジェクト（プロジェクト → マイルストーン → タスク）を社内チームで進捗管理する Web アプリ。Docker なしの Windows サーバーに置く前提。画面の文言・ドキュメント・コミットメッセージは日本語で書く。決まった仕様は `docs/spec.md`、本番への配置手順（NSSM でのサービス化、IIS/HTTPS、バックアップ）は `README.md` にある。
+アプリ名は「Kanban君」（リポジトリ名・パッケージ名・配布 zip などの英字表記は `KanbanKun`／`kanbankun`）。複数のプロジェクト（プロジェクト → マイルストーン → タスク）を社内チームで進捗管理する Web アプリ。Docker なしの Windows サーバーに置く前提。画面の文言・ドキュメント・コミットメッセージは日本語で書く。決まった仕様は `docs/spec.md`、本番への配置手順（NSSM でのサービス化、IIS/HTTPS、バックアップ）は `README.md` にある。
 
 ## コマンド
 

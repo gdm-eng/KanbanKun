@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { NO_PROJECT_LABEL, type DashboardData, type ProjectSummary } from '@sps/shared';
+import { NO_PROJECT_LABEL, type DashboardData, type ProjectSummary } from '@kanbankun/shared';
 import { CategoryChip, fmtDate, fmtH, WaitBadge } from './ui.tsx';
 
 // データ表示用の色（可視化ガイドの既定パレット）。系列: 1=青 2=橙。状態色は系列と別に固定。
