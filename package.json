@@ -1,6 +1,7 @@
 {
   "name": "some-projects-scheduling",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",

@@ -115,3 +115,7 @@ packages/shared   画面とサーバーで共有する型・入力チェック�
 apps/server       API サーバー（Hono + node:sqlite）。Basic 認証、楽観ロック
 apps/web          画面（React + Vite + Tailwind CSS）
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
