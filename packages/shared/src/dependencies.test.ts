@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dependencyViolations, wouldCreateCycle } from './dependencies.ts';
+import { dependencyViolations, exceedsMilestone, milestoneOverruns, wouldCreateCycle } from './dependencies.ts';
 import { resolveRelativeDates, workdayDuration, workdayOffset, type OverrideType } from './calendar.ts';
 
 describe('wouldCreateCycle', () => {
@@ -48,5 +48,37 @@ describe('相対日程', () => {
   it('土日をまたぐ所要日数', () => {
     expect(workdayDuration('2026-12-04', '2026-12-08')).toBe(3);
     expect(workdayDuration('2026-12-05', '2026-12-05')).toBe(1);
+  });
+});
+
+describe('マイルストーンの期日を過ぎるタスク', () => {
+  const t = (o: Partial<{ id: number; status: string; start_date: string | null; due_date: string | null }>) => ({
+    id: 1,
+    status: 'todo',
+    start_date: null,
+    due_date: null,
+    ...o,
+  });
+
+  it('期限が期日より後なら警告、同じ日までは警告しない', () => {
+    expect(exceedsMilestone(t({ due_date: '2026-12-25' }), '2026-12-24')).toBe(true);
+    expect(exceedsMilestone(t({ due_date: '2026-12-24' }), '2026-12-24')).toBe(false);
+    // 前のマイルストーンの時期から始まっていても、期日までに終わるなら問題ない
+    expect(exceedsMilestone(t({ start_date: '2026-11-01', due_date: '2026-12-20' }), '2026-12-24')).toBe(false);
+  });
+
+  it('期限がなければ開始日で判断し、日付のないもの・完了したもの・期日のないマイルストーンは判定しない', () => {
+    expect(exceedsMilestone(t({ start_date: '2027-01-05' }), '2026-12-24')).toBe(true);
+    expect(exceedsMilestone(t({}), '2026-12-24')).toBe(false);
+    expect(exceedsMilestone(t({ status: 'done', due_date: '2027-01-05' }), '2026-12-24')).toBe(false);
+    expect(exceedsMilestone(t({ due_date: '2027-01-05' }), null)).toBe(false);
+  });
+
+  it('マイルストーンと組にして返す', () => {
+    const a = t({ id: 1, due_date: '2027-01-05' });
+    const b = t({ id: 2, due_date: '2026-12-01' });
+    const m1 = { id: 10, due_date: '2026-12-24', tasks: [a, b] };
+    const m2 = { id: 11, due_date: '2027-02-01', tasks: [t({ id: 3, due_date: '2027-01-20' })] };
+    expect(milestoneOverruns([m1, m2])).toEqual([{ milestone: m1, task: a }]);
   });
 });

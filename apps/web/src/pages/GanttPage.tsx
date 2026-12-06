@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NO_GROUP_LABEL, type ProjectDetail, type Task, type User } from '@kanbankun/shared';
 import { get, useCalendar, useGroups, useUsers } from '../api.ts';
 import {
-  DependencyWarnings,
+  ScheduleWarnings,
   GANTT_GROUP_BY_LABELS,
   GanttChart,
   HEAT_COLOR,
@@ -77,7 +77,7 @@ export function GanttPage() {
       {q.data && cal.data && (
         <>
           <GanttChart projects={projects} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} showProjectRows groupBy={groupBy} onOpenTask={setEditing} />
-          <DependencyWarnings projects={projects} />
+          <ScheduleWarnings projects={projects} />
         </>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}

@@ -4,6 +4,7 @@ import {
   addDays,
   dayOfWeek,
   dependencyViolations,
+  milestoneOverruns,
   eachDay,
   isOverdue,
   isWorkday,
@@ -605,27 +606,45 @@ function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[
   return out;
 }
 
-/** 依存関係の日程違反を文章で出す */
-export function DependencyWarnings({ projects }: { projects: ProjectDetail[] }) {
+/** 日程の警告を文章で出す（依存関係の日程違反と、マイルストーンの期日を過ぎるタスク）。保存は止めない */
+export function ScheduleWarnings({ projects }: { projects: ProjectDetail[] }) {
   const tasks = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks));
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const bad = dependencyViolations(tasks, projects.flatMap((p) => p.dependencies));
-  if (bad.length === 0) return null;
+  const overruns = milestoneOverruns(projects.flatMap((p) => p.milestones));
+  if (bad.length === 0 && overruns.length === 0) return null;
   return (
-    <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-      <p className="mb-1 font-semibold">依存関係と日程が合っていないタスクがあります（赤い矢印）</p>
-      <ul className="list-disc pl-5">
-        {bad.map((d) => {
-          const p = byId.get(d.predecessor_id)!;
-          const s = byId.get(d.successor_id)!;
-          return (
-            <li key={`${d.predecessor_id}-${d.successor_id}`}>
-              「{s.name}」の開始日 {fmtDate(s.start_date)} が、先行タスク「{p.name}」の期限 {fmtDate(p.due_date)} より前か同じ日です
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <>
+      {bad.length > 0 && (
+        <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <p className="mb-1 font-semibold">依存関係と日程が合っていないタスクがあります（赤い矢印）</p>
+          <ul className="list-disc pl-5">
+            {bad.map((d) => {
+              const p = byId.get(d.predecessor_id)!;
+              const s = byId.get(d.successor_id)!;
+              return (
+                <li key={`${d.predecessor_id}-${d.successor_id}`}>
+                  「{s.name}」の開始日 {fmtDate(s.start_date)} が、先行タスク「{p.name}」の期限 {fmtDate(p.due_date)} より前か同じ日です
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {overruns.length > 0 && (
+        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="mb-1 font-semibold">マイルストーンの期日を過ぎるタスクがあります</p>
+          <ul className="list-disc pl-5">
+            {overruns.map(({ milestone: m, task: t }) => (
+              <li key={t.id}>
+                「{t.name}」の{t.due_date ? '期限' : '開始日'} {fmtDate(t.due_date ?? t.start_date)} が、マイルストーン「{m.name}」の期日 {fmtDate(m.due_date)} より後です
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-amber-800">日程を見直すか、タスクを後のマイルストーンに移してください。</p>
+        </div>
+      )}
+    </>
   );
 }
 

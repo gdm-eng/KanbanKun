@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
+import { exceedsMilestone, isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
 import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
-import { DependencyWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
+import { ScheduleWarnings, GanttChart, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { GanttLegend } from './GanttPage.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
@@ -74,7 +74,7 @@ export function ProjectDetailPage() {
           <>
             <GanttLegend />
             <GanttChart projects={[p]} zoom={zoom} overrides={cal.data} hideNonWorkdays={hideNonWorkdays} onOpenTask={(t) => setTaskDialog({ task: t })} />
-            <DependencyWarnings projects={[p]} />
+            <ScheduleWarnings projects={[p]} />
             <button className="btn mt-3" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
           </>
         )
@@ -90,7 +90,7 @@ export function ProjectDetailPage() {
               onEditTask={(t) => setTaskDialog({ task: t })}
             />
           ))}
-          <DependencyWarnings projects={[p]} />
+          <ScheduleWarnings projects={[p]} />
           <button className="btn" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
         </div>
       )}
@@ -161,7 +161,14 @@ function MilestoneCard({
                   <td className="td">{userName(t.assignee_id)}</td>
                   <td className="td"><CategoryChip name={c?.name} color={c?.color} /></td>
                   <td className="td tabular-nums">{fmtDate(t.start_date)}</td>
-                  <td className={`td tabular-nums ${isOverdue(t, today) ? 'font-semibold text-red-600' : ''}`}>{fmtDate(t.due_date)}</td>
+                  <td className={`td tabular-nums ${isOverdue(t, today) ? 'font-semibold text-red-600' : ''}`}>
+                    {fmtDate(t.due_date)}
+                    {exceedsMilestone(t, m.due_date) && (
+                      <span className="ml-1 rounded bg-amber-100 px-1 text-xs font-normal text-amber-800" title={`マイルストーンの期日 ${fmtDate(m.due_date)} より後です`}>
+                        期日超え
+                      </span>
+                    )}
+                  </td>
                   <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : `${t.status === 'done' ? 100 : t.progress}%`}</td>
                   <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : fmtH(t.estimate_h)}</td>
                   <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : fmtH(t.actual_h)}</td>
