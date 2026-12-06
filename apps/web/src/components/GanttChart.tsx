@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   addDays,
@@ -192,10 +192,23 @@ export function GanttChart({ projects, zoom, overrides, hideNonWorkdays = false,
   const { cols, before, upto } = axis;
 
   const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // 今日（または予定の最初）へ移すのは、最初に表示したときと、目盛り（日・週・月、休日を詰めるか）を変えたときだけ。
+  // バーを伸ばすなどしてデータが変わったときは、今見ている位置をそのまま保つ
+  const shown = useRef<{ scale: string; from: string; axis: Axis } | null>(null);
+  useLayoutEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollLeft = Math.max(0, (axis.before(focus) - 7) * DAY_WIDTH[zoom]);
-  }, [focus, from, zoom, axis]);
+    if (!el) return;
+    const scale = `${zoom}|${hideNonWorkdays}`;
+    const prev = shown.current;
+    shown.current = { scale, from, axis };
+    if (!prev || prev.scale !== scale) {
+      el.scrollLeft = Math.max(0, (axis.before(focus) - 7) * DAY_WIDTH[zoom]);
+    } else if (prev.from !== from) {
+      // 表示期間の始まりが前後にずれたら、その分だけずらして同じ日付を見せ続ける
+      const shift = from < prev.from ? axis.before(prev.from) : -prev.axis.before(from);
+      el.scrollLeft = Math.max(0, el.scrollLeft + shift * DAY_WIDTH[zoom]);
+    }
+  }, [focus, from, zoom, hideNonWorkdays, axis]);
 
   /** 1点を指す位置（マイルストーン・今日）。隠れた日なら列の境目 */
   const pointX = (d: string) => before(d) * dw + (axis.isVisible(d) ? dw / 2 : 0);
