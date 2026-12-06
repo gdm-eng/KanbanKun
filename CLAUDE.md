@@ -22,7 +22,7 @@ node apps/server/dist/index.js user <ログインID> <名前> <パスワード> 
 node apps/server/dist/index.js passwd <ログインID> <パスワード>                  # パスワード再設定
 ```
 
-環境変数: `PORT`（3000）、`HOST`（0.0.0.0）、`DB_PATH`（`data/app.db`）、`ADMIN_PASSWORD`（ユーザーが1人もいないときだけ使う。未指定なら初回起動時にランダムなパスワードをコンソールに表示）。`.claude/launch.json` は本番ビルドを `data/dev.db` と開発専用の管理者パスワードで起動する設定。リンターは入れていない。
+環境変数: `PORT`（3000）、`HOST`（0.0.0.0）、`DB_PATH`（`data/app.db`）、`BASE_PATH`（なし。`/kanbankun` で `http://サーバー/kanbankun/` に置く）、`ADMIN_PASSWORD`（ユーザーが1人もいないときだけ使う。未指定なら初回起動時にランダムなパスワードをコンソールに表示）。`.claude/launch.json` は本番ビルドを `data/dev.db` と開発専用の管理者パスワードで起動する設定。リンターは入れていない。
 
 DB に Node 組み込みの `node:sqlite` を使うので、Node 22.13 以上が必要（開発は Node 26）。
 
@@ -37,6 +37,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 ### 全体にかかわる約束ごと（データの流れを変える前に読む）
 
 - **認証:** 静的ファイルも含めて、**すべて** をユーザーごとの HTTP Basic 認証の内側に置く（`auth.ts`）。パスワードは scrypt でハッシュ化する。検証済みのヘッダーは5分間キャッシュするので、ユーザー情報を変えたら `clearAuthCache()` を呼ぶ。画面側は URL を `location.origin` から組み立てる。`http://user:pass@host/` の形で開くと、相対パスの `fetch` が失敗するため。
+- **BASE_PATH（サブパスでの公開）:** サーバーは `createApp` の `basePath` の下に画面も API もまとめて載せ、index.html に `<base href="<basePath>/">` を入れて返す。画面は Vite の `base: './'`（アセットは相対パス）でビルドし、`basePath.ts` の `BASE_PATH`（`<base>` から読む）を API の URL（`apiUrl()`）と React Router の `basename` に使う。画面で URL を組み立てるときは `location.origin + '/api'` と直接書かず `apiUrl()` を使い、`<a href="/...">` も書かない（ルーターの `Link`・`navigate` を使う）。
 - **楽観ロック:** `projects`・`milestones`・`tasks` には `version`・`updated_by`・`updated_at` がある。更新は `repo.ts` の `updateVersioned()` を通し、クライアントは読み込んだときの `version` を送る。一致しなければ 409（`code: 'conflict'`）を返す。画面側は `main.tsx` の `MutationCache` がまとめて処理する。保存に失敗したら alert を出し、衝突なら全データを取り直し、保存に成功したら全クエリを無効化する。各画面で個別に無効化を書く必要はない。
 - **Zod 4 の落とし穴:** 更新用スキーマは、デフォルト値なしで項目を1つずつ書く。作成用スキーマから `.partial()` で作ってはいけない。zod 4 は optional の中でも `.default()` を適用するため、送られていない項目がデフォルト値で上書きされてしまう。
 - **日付:** どこでも `'YYYY-MM-DD'` の文字列で扱い、計算は `calendar.ts` が UTC で行う。稼働日は「土日休み」を基本とし、`calendar_overrides` テーブル（`holiday` / `workday`）で上書きする。祝日は内蔵しない。

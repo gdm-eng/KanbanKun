@@ -64,6 +64,7 @@ DB は既定でそのフォルダの `data/app.db` に作られます。
 | `HOST` | `0.0.0.0` | 待ち受けアドレス |
 | `DB_PATH` | `data/app.db` | SQLite ファイルの場所 |
 | `ADMIN_PASSWORD` | （ランダム） | 初回起動時に作る `admin` のパスワード |
+| `BASE_PATH` | （なし） | `http://サーバー/kanbankun/` のようにフォルダの形で公開するときのパス（例: `/kanbankun`）。画面も API もこの下に置く |
 
 ### ユーザーの追加・パスワードの再設定（コマンドから）
 
@@ -100,6 +101,27 @@ nssm start KanbanKun
 ### HTTPS について（推奨）
 
 Basic 認証は、HTTP のままだとパスワードが暗号化されずにネットワークを流れます。社内 LAN でも、IIS（URL Rewrite + ARR）や Apache をリバースプロキシにして HTTPS で公開し、Node は `HOST=127.0.0.1` でそのマシンの中からだけ受け付ける構成をおすすめします。
+
+### Apache の下に `/kanbankun` として置く
+
+PHP のサイトなどを公開している Apache に、`http://<サーバー名>/kanbankun/` として追加できます。Apache が `/kanbankun` へのアクセスを Node に中継します（既存のサイトはそのまま動きます）。
+
+1. Node 側は `BASE_PATH=/kanbankun` を付けて、そのマシンの中からだけ受け付けるようにします。
+
+```powershell
+nssm set KanbanKun AppEnvironmentExtra HOST=127.0.0.1 PORT=3000 BASE_PATH=/kanbankun DB_PATH=<このフォルダのフルパス>\datapp.db
+```
+
+2. `httpd.conf` で `mod_proxy` と `mod_proxy_http` の `LoadModule` の行を有効にし、既存のサイトの設定（`<VirtualHost>` があればその中）に次を足して、Apache を再起動します。
+
+```apache
+ProxyPass        /kanbankun http://127.0.0.1:3000/kanbankun
+ProxyPassReverse /kanbankun http://127.0.0.1:3000/kanbankun
+```
+
+- パスの頭を外さずにそのまま転送します（`BASE_PATH` と同じ `/kanbankun` を両側に書く）。
+- ログイン（Basic 認証）はアプリ側で行うので、Apache 側でこのパスに認証をかけないでください。
+- `BASE_PATH` を付けると、`http://<サーバー名>:3000/` に直接来たアクセスは `/kanbankun/` に転送されます。
 
 ### バックアップ
 

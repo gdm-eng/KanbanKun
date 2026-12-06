@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createApp } from './app.ts';
+import { createApp, normalizeBasePath } from './app.ts';
 import { hashPassword } from './auth.ts';
 import { get, run, openDb } from './db.ts';
 
@@ -12,7 +12,8 @@ import { get, run, openDb } from './db.ts';
  * ユーザー作成:  node dist/index.js user <ログインID> <名前> <パスワード> [--admin]
  * パスワード変更: node dist/index.js passwd <ログインID> <パスワード>
  *
- * 環境変数: PORT（既定 3000）, HOST（既定 0.0.0.0）, DB_PATH（既定 ./data/app.db）
+ * 環境変数: PORT（既定 3000）, HOST（既定 0.0.0.0）, DB_PATH（既定 ./data/app.db）,
+ *           BASE_PATH（既定なし。例: /kanbankun で http://サーバー/kanbankun/ に置く）
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -45,9 +46,10 @@ if (command === 'user') {
   ensureInitialAdmin();
   const port = Number(process.env.PORT ?? 3000);
   const hostname = process.env.HOST ?? '0.0.0.0';
-  const app = createApp(db, { webRoot });
+  const basePath = normalizeBasePath(process.env.BASE_PATH);
+  const app = createApp(db, { webRoot, basePath });
   serve({ fetch: app.fetch, port, hostname }, (info) => {
-    console.log(`起動しました: http://localhost:${info.port}  (DB: ${dbPath})`);
+    console.log(`起動しました: http://localhost:${info.port}${basePath}/  (DB: ${dbPath})`);
   });
 }
 

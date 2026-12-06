@@ -4,6 +4,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { BrowserRouter } from 'react-router';
 import { ApiErr } from './api.ts';
 import { App } from './App.tsx';
+import { BASE_PATH } from './basePath.ts';
 import './index.css';
 
 const queryClient: QueryClient = new QueryClient({
@@ -21,7 +22,7 @@ const queryClient: QueryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE_PATH || '/'}>
         <App />
       </BrowserRouter>
     </QueryClientProvider>

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { apiUrl } from './basePath.ts';
 import type { ApiError, CalendarOverride, CalendarOverrides, Category, Group, ProjectCategory, Template, User } from '@kanbankun/shared';
 
 export class ApiErr extends Error {
@@ -15,8 +16,7 @@ export class ApiErr extends Error {
 
 /** JSON API 呼び出し。認証はブラウザが Basic 認証ヘッダーを自動で付ける。 */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  // location.origin を基準にする（URL に ID:パスワード@ が含まれていると相対パスの fetch が失敗するため）
-  const res = await fetch(`${location.origin}/api${path}`, {
+  const res = await fetch(apiUrl(path), {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

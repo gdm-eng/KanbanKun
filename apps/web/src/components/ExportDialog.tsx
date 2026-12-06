@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { addDays, todayString, type ProjectSummary } from '@kanbankun/shared';
 import { get, useUsers } from '../api.ts';
+import { apiUrl } from '../basePath.ts';
 import { Field, Modal } from './ui.tsx';
 
 /** API の Excel 出力の URL。ブラウザがそのままダウンロードする（認証は画面と同じ） */
 export const exportUrl = (path: string, params: URLSearchParams | Record<string, string>) => {
   const q = new URLSearchParams(params);
   for (const [k, v] of [...q]) if (!v) q.delete(k);
-  return `${location.origin}/api/export/${path}${q.size ? `?${q}` : ''}`;
+  return apiUrl(`/export/${path}${q.size ? `?${q}` : ''}`);
 };
 
 /** ダッシュボードからの Excel 出力（タスク一覧 / 実績工数） */
