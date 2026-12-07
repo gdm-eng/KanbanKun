@@ -60,6 +60,7 @@ function UserDialog({ u, isSelf, onClose }: { u?: User; isSelf: boolean; onClose
     },
     onSuccess: onClose,
   });
+  const remove = useMutation({ mutationFn: () => api('DELETE', `/users/${u!.id}`), onSuccess: onClose });
 
   return (
     <Modal title={u ? 'ユーザーを編集' : 'ユーザーを追加'} onClose={onClose}>
@@ -97,6 +98,17 @@ function UserDialog({ u, isSelf, onClose }: { u?: User; isSelf: boolean; onClose
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={save.isPending}>保存</button>
           <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          {u && !isSelf && (
+            <button
+              type="button"
+              className="btn btn-danger ml-auto"
+              disabled={remove.isPending}
+              title="担当タスクや実績などの記録がないユーザーだけ削除できます"
+              onClick={() => confirm(`ユーザー「${u.name}」を削除します。元に戻せません。よろしいですか？`) && remove.mutate()}
+            >
+              削除
+            </button>
+          )}
         </div>
       </form>
     </Modal>

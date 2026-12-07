@@ -5,6 +5,8 @@ import { all, get, run, type DB } from '../db.ts';
 import { forbidden, HttpError, notFound, parse } from '../errors.ts';
 import { insert } from '../repo.ts';
 
+const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
+
 type UserRow = Parameters<typeof toUser>[0];
 
 function listUsers(db: DB): User[] {
@@ -79,6 +81,26 @@ export function adminRoutes(db: DB) {
     }
     clearAuthCache();
     return c.json(listUsers(db).find((u) => u.id === id));
+  });
+
+  /** 記録（担当・実績・更新者など）のあるユーザーは消さない。users を参照する外部キーに判定を任せる */
+  app.delete('/users/:id', (c) => {
+    const me = c.get('user');
+    requireAdmin(me);
+    const id = Number(c.req.param('id'));
+    if (id === me.id) throw new HttpError(400, { error: '自分自身を削除することはできません', code: 'validation' });
+    if (!get(db, 'SELECT 1 FROM users WHERE id = ?', id)) throw notFound('ユーザー');
+    try {
+      run(db, 'DELETE FROM users WHERE id = ?', id);
+    } catch (e) {
+      if ((e as { errcode?: number }).errcode !== SQLITE_CONSTRAINT_FOREIGNKEY) throw e;
+      throw new HttpError(400, {
+        error: '担当しているタスクや、実績工数・更新などの記録があるため、削除できません。代わりに「有効」のチェックを外して保存してください。',
+        code: 'validation',
+      });
+    }
+    clearAuthCache();
+    return c.body(null, 204);
   });
 
   app.get('/groups', (c) =>
