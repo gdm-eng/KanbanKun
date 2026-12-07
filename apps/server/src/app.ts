@@ -6,6 +6,7 @@ import { basicAuth, type AuthEnv } from './auth.ts';
 import type { DB } from './db.ts';
 import { HttpError } from './errors.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { logoutPage, logoutRoutes } from './routes/logout.ts';
 import { projectRoutes } from './routes/projects.ts';
 import { scheduleRoutes } from './routes/schedule.ts';
 import { templateRoutes } from './routes/templates.ts';
@@ -45,10 +46,12 @@ export function createApp(db: DB, opts: AppOptions = {}) {
     return c.json({ error: 'サーバーでエラーが発生しました' }, 500);
   });
 
+  app.use('/api/logout', logoutPage(basePath));
   // 画面もAPIもすべてBasic認証の内側に置く（ブラウザが最初に1回だけID/パスワードを聞く）
   app.use('*', basicAuth(db));
 
   const api = new Hono<AuthEnv>();
+  api.route('/', logoutRoutes(basePath));
   api.route('/', adminRoutes(db));
   api.route('/', projectRoutes(db));
   api.route('/', scheduleRoutes(db));

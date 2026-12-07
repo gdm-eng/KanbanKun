@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router';
 import { useMe } from './api.ts';
+import { apiUrl } from './basePath.ts';
 import { ProjectsPage } from './pages/ProjectsPage.tsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.tsx';
 import { ProjectListPage } from './pages/ProjectListPage.tsx';
@@ -56,6 +57,7 @@ export function App() {
           <NavLink to="/account" className={navClass}>
             {me.data?.name ?? ''}
           </NavLink>
+          <button className={subNavClass({ isActive: false })} onClick={() => location.assign(apiUrl('/logout'))}>ログアウト</button>
         </div>
       </header>
       <main className="mx-auto max-w-[1400px] p-4">

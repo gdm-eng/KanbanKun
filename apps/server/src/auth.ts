@@ -53,7 +53,7 @@ export function clearAuthCache() {
 
 export type AuthEnv = { Variables: { user: User } };
 
-const REALM = 'Basic realm="KanbanKun", charset="UTF-8"';
+export const REALM = 'Basic realm="KanbanKun", charset="UTF-8"';
 
 export function basicAuth(db: DB): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {

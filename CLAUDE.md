@@ -36,7 +36,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 
 ### 全体にかかわる約束ごと（データの流れを変える前に読む）
 
-- **認証:** 静的ファイルも含めて、**すべて** をユーザーごとの HTTP Basic 認証の内側に置く（`auth.ts`）。パスワードは scrypt でハッシュ化する。検証済みのヘッダーは5分間キャッシュするので、ユーザー情報を変えたら `clearAuthCache()` を呼ぶ。画面側は URL を `location.origin` から組み立てる。`http://user:pass@host/` の形で開くと、相対パスの `fetch` が失敗するため。
+- **認証:** 静的ファイルも含めて、**すべて** をユーザーごとの HTTP Basic 認証の内側に置く（`auth.ts`）。パスワードは scrypt でハッシュ化する。検証済みのヘッダーは5分間キャッシュするので、ユーザー情報を変えたら `clearAuthCache()` を呼ぶ。画面側は URL を `location.origin` から組み立てる。`http://user:pass@host/` の形で開くと、相対パスの `fetch` が失敗するため。ログアウト（`routes/logout.ts`）は、正しい認証情報にも一度だけ 401 を返して、ブラウザに忘れさせる方式。realm はふだんの 401 と同じにする。
 - **BASE_PATH（サブパスでの公開）:** サーバーは `createApp` の `basePath` の下に画面も API もまとめて載せ、index.html に `<base href="<basePath>/">` を入れて返す。画面は Vite の `base: './'`（アセットは相対パス）でビルドし、`basePath.ts` の `BASE_PATH`（`<base>` から読む）を API の URL（`apiUrl()`）と React Router の `basename` に使う。画面で URL を組み立てるときは `location.origin + '/api'` と直接書かず `apiUrl()` を使い、`<a href="/...">` も書かない（ルーターの `Link`・`navigate` を使う）。
 - **楽観ロック:** `projects`・`milestones`・`tasks` には `version`・`updated_by`・`updated_at` がある。更新は `repo.ts` の `updateVersioned()` を通し、クライアントは読み込んだときの `version` を送る。一致しなければ 409（`code: 'conflict'`）を返す。画面側は `main.tsx` の `MutationCache` がまとめて処理する。保存に失敗したら alert を出し、衝突なら全データを取り直し、保存に成功したら全クエリを無効化する。各画面で個別に無効化を書く必要はない。
 - **Zod 4 の落とし穴:** 更新用スキーマは、デフォルト値なしで項目を1つずつ書く。作成用スキーマから `.partial()` で作ってはいけない。zod 4 は optional の中でも `.default()` を適用するため、送られていない項目がデフォルト値で上書きされてしまう。
