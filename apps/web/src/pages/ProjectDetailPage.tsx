@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { exceedsMilestone, isOverdue, PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
-import { api, dateOrNull, get, useCalendar, useCategories, useUsers } from '../api.ts';
+import { PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
+import { api, dateOrNull, get, useCalendar } from '../api.ts';
 import { ScheduleWarnings, HideNonWorkdaysToggle, useHideNonWorkdays, ZoomSwitch, type Zoom } from '../components/GanttChart.tsx';
 import { GanttSection } from '../components/GanttSection.tsx';
 import { GanttLegend } from './GanttPage.tsx';
+import { MilestoneList } from '../components/MilestoneList.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
-import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar, StatusBadge, WaitBadge } from '../components/ui.tsx';
+import { CategoryChip, Field, fmtDate, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { ProjectDialog } from './ProjectsPage.tsx';
 import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
 
@@ -91,16 +92,13 @@ export function ProjectDetailPage() {
         )
       ) : (
         <div className="space-y-4">
-          {p.milestones.map((m) => (
-            <MilestoneCard
-              key={m.id}
-              m={m}
-              onEditMs={() => setMsDialog({ ms: m })}
-              onAddTask={() => setTaskDialog({ milestoneId: m.id })}
-              onAddTaskSet={() => setTaskSetFor(m)}
-              onEditTask={(t) => setTaskDialog({ task: t })}
-            />
-          ))}
+          <MilestoneList
+            project={p}
+            onEditMilestone={(ms) => setMsDialog({ ms })}
+            onAddTask={(m) => setTaskDialog({ milestoneId: m.id })}
+            onAddTaskSet={setTaskSetFor}
+            onEditTask={(task) => setTaskDialog({ task })}
+          />
           <ScheduleWarnings projects={[p]} />
           <button className="btn" onClick={() => setMsDialog({})}>＋ マイルストーン</button>
         </div>
@@ -112,85 +110,6 @@ export function ProjectDetailPage() {
       {msDialog && <MilestoneDialog projectId={id} ms={msDialog.ms} onClose={() => setMsDialog(null)} />}
       {taskDialog && <TaskDialog {...taskDialog} onClose={() => setTaskDialog(null)} />}
     </div>
-  );
-}
-
-function MilestoneCard({
-  m,
-  onEditMs,
-  onAddTask,
-  onAddTaskSet,
-  onEditTask,
-}: {
-  m: ProjectDetail['milestones'][number];
-  onEditMs: () => void;
-  onAddTask: () => void;
-  onAddTaskSet: () => void;
-  onEditTask: (t: Task) => void;
-}) {
-  const users = useUsers();
-  const categories = useCategories();
-  const userName = (id: number | null) => users.data?.find((u) => u.id === id)?.name ?? '未割当';
-  const cat = (id: number | null) => categories.data?.find((c) => c.id === id);
-  const today = todayString();
-
-  return (
-    <section className="card">
-      <div className="flex items-center gap-3 border-b border-slate-200 px-3 py-2">
-        <span className="text-amber-500">◆</span>
-        <h2 className="font-semibold">{m.name}</h2>
-        <span className="text-sm text-slate-500">期限 {fmtDate(m.due_date)}</span>
-        <ProgressBar value={m.progress} />
-        <div className="ml-auto flex gap-2">
-          <button className="btn btn-sm" onClick={onEditMs}>編集</button>
-          <button className="btn btn-sm" onClick={onAddTaskSet}>＋ タスクセット</button>
-          <button className="btn btn-sm btn-primary" onClick={onAddTask}>＋ タスク</button>
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[800px]">
-          <thead>
-            <tr>
-              <th className="th">タスク</th><th className="th">状態</th><th className="th">担当</th><th className="th">業務区分</th>
-              <th className="th">開始</th><th className="th">期限</th><th className="th text-right">進捗</th>
-              <th className="th text-right">予定</th><th className="th text-right">実績</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.tasks.map((t) => {
-              const c = cat(t.category_id);
-              return (
-                <tr key={t.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onEditTask(t)}>
-                  <td className="td">
-                    <span className="flex items-center gap-1.5">
-                      {t.kind === 'wait' && <WaitBadge />}
-                      {t.name}
-                      {t.kind === 'wait' && t.waiting_for && <span className="text-xs text-slate-500">（{t.waiting_for}）</span>}
-                    </span>
-                  </td>
-                  <td className="td"><StatusBadge status={t.status} /></td>
-                  <td className="td">{userName(t.assignee_id)}</td>
-                  <td className="td"><CategoryChip name={c?.name} color={c?.color} /></td>
-                  <td className="td tabular-nums">{fmtDate(t.start_date)}</td>
-                  <td className={`td tabular-nums ${isOverdue(t, today) ? 'font-semibold text-red-600' : ''}`}>
-                    {fmtDate(t.due_date)}
-                    {exceedsMilestone(t, m.due_date) && (
-                      <span className="ml-1 rounded bg-amber-100 px-1 text-xs font-normal text-amber-800" title={`マイルストーンの期日 ${fmtDate(m.due_date)} より後です`}>
-                        期日超え
-                      </span>
-                    )}
-                  </td>
-                  <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : `${t.status === 'done' ? 100 : t.progress}%`}</td>
-                  <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : fmtH(t.estimate_h)}</td>
-                  <td className="td text-right tabular-nums">{t.kind === 'wait' ? '—' : fmtH(t.actual_h)}</td>
-                </tr>
-              );
-            })}
-            {m.tasks.length === 0 && <tr><td className="td text-center text-slate-400" colSpan={9}>タスクがありません</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 

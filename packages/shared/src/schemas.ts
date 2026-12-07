@@ -151,6 +151,16 @@ export const kanbanMoveSchema = z.object({
   assignee_id: z.number().int().nullable().optional(),
 });
 
+/** プロジェクト内でのタスクの並べ替え。prev_id（すぐ上のタスク）の次に置く。null なら先頭。version はマイルストーンが変わるときだけ照合する */
+export const taskMoveSchema = z.object({
+  milestone_id: z.number().int(),
+  prev_id: z.number().int().nullable(),
+  version: z.number().int(),
+});
+
+/** マイルストーンの並べ替え。プロジェクトの全マイルストーンを並べたい順に送る */
+export const milestoneOrderSchema = z.object({ ids: z.array(z.number().int()).max(1000) });
+
 export const workLogUpsertSchema = z.object({
   task_id: z.number().int(),
   work_date: date,

@@ -9,11 +9,13 @@ import {
   type Dependency,
   type TaskDependencyInfo,
   milestoneCreateSchema,
+  milestoneOrderSchema,
   milestoneUpdateSchema,
   plannedProgress,
   projectCreateSchema,
   projectUpdateSchema,
   taskCreateSchema,
+  taskMoveSchema,
   taskUpdateSchema,
   type Milestone,
   type Project,
@@ -25,7 +27,7 @@ import {
 } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, tx, type DB } from '../db.ts';
-import { HttpError, notFound, parse } from '../errors.ts';
+import { conflict, HttpError, notFound, parse } from '../errors.ts';
 import { calendarOverrides, insert, queryTasks, TASK_SELECT, today, updateVersioned } from '../repo.ts';
 
 const PROJECT_SELECT = `SELECT p.*, uu.name AS updated_by_name, pc.name AS category_name, pc.color AS category_color
@@ -186,6 +188,19 @@ export function projectRoutes(db: DB) {
     return c.json(get<Milestone>(db, `${MILESTONE_SELECT} WHERE m.id = ?`, id), 201);
   });
 
+  /** 並び順は内容の変更ではないので version を進めない（タスクの並べ替えも同じ） */
+  app.put('/projects/:id/milestone-order', async (c) => {
+    const projectId = Number(c.req.param('id'));
+    const { ids } = parse(milestoneOrderSchema, await c.req.json());
+    tx(db, () => {
+      const current = new Set(all<{ id: number }>(db, 'SELECT id FROM milestones WHERE project_id = ?', projectId).map((m) => m.id));
+      // 画面を開いたあとに追加・削除されていたら、並びを決められない
+      if (ids.length !== current.size || new Set(ids).size !== ids.length || !ids.every((id) => current.has(id))) throw conflict();
+      ids.forEach((id, i) => run(db, 'UPDATE milestones SET sort_order = ? WHERE id = ?', i + 1, id));
+    });
+    return c.body(null, 204);
+  });
+
   app.put('/milestones/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const { version, ...patch } = parse(milestoneUpdateSchema, await c.req.json());
@@ -244,6 +259,27 @@ export function projectRoutes(db: DB) {
       }
     }
     tx(db, () => updateVersioned(db, 'tasks', id, version, patch, c.get('user').id));
+    return c.json(getTask(id));
+  });
+
+  /** プロジェクト内でのタスクの並べ替え（同じプロジェクトの別のマイルストーンへも移せる） */
+  app.post('/tasks/:id/move', async (c) => {
+    const id = Number(c.req.param('id'));
+    const { milestone_id, prev_id, version } = parse(taskMoveSchema, await c.req.json());
+    tx(db, () => {
+      const t = getTask(id);
+      const target = get<{ project_id: number }>(db, 'SELECT project_id FROM milestones WHERE id = ?', milestone_id);
+      if (!target) throw notFound('移動先のマイルストーン');
+      if (projectOfTask(id) !== target.project_id) {
+        throw new HttpError(400, { error: '別のプロジェクトのマイルストーンには移せません', code: 'validation' });
+      }
+      if (t.milestone_id !== milestone_id) updateVersioned(db, 'tasks', id, version, { milestone_id }, c.get('user').id);
+      const ids = all<{ id: number }>(db, 'SELECT id FROM tasks WHERE milestone_id = ? AND id <> ? ORDER BY sort_order, id', milestone_id, id).map((x) => x.id);
+      const at = prev_id === null ? 0 : ids.indexOf(prev_id) + 1;
+      if (prev_id !== null && at === 0) throw conflict(); // すぐ上のタスクが、移動・削除されていた
+      ids.splice(at, 0, id);
+      ids.forEach((x, i) => run(db, 'UPDATE tasks SET sort_order = ? WHERE id = ?', i + 1, x));
+    });
     return c.json(getTask(id));
   });
 
