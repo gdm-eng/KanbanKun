@@ -12,6 +12,7 @@ import { UsersPage } from './pages/admin/UsersPage.tsx';
 import { CategoriesPage, ProjectCategoriesPage } from './pages/admin/CategoriesPage.tsx';
 import { GroupsPage } from './pages/admin/GroupsPage.tsx';
 import { AccountPage } from './pages/AccountPage.tsx';
+import { HelpPage } from './pages/HelpPage.tsx';
 import { GanttPage } from './pages/GanttPage.tsx';
 import { WorkloadPage } from './pages/WorkloadPage.tsx';
 import { CalendarPage } from './pages/admin/CalendarPage.tsx';
@@ -54,6 +55,7 @@ export function App() {
             )}
           </div>
           <span className="mx-1 h-5 w-px bg-slate-600" aria-hidden />
+          <NavLink to="/help" className={subNavClass}>使い方</NavLink>
           <NavLink to="/account" className={navClass}>
             {me.data?.name ?? ''}
           </NavLink>
@@ -78,6 +80,7 @@ export function App() {
           <Route path="/admin/calendar" element={<CalendarPage />} />
           <Route path="/admin/backup" element={<BackupPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/help" element={<HelpPage />} />
           <Route path="*" element={<p>ページが見つかりません</p>} />
         </Routes>
       </main>

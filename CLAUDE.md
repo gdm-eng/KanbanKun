@@ -59,6 +59,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **グループ:** `user_groups`（SQLite の予約語を避けた名前）と `users.group_id`（1人1グループ）。タスクのグループは担当者の今の所属で決まり、`TaskRow.assignee_group_id` に入る。`queryTasks` は `group_id`（`none` でグループなし・未割当）で絞り込める。カンバンの担当者レーンをまたぐ移動は `kanban-move` に `assignee_id` を送る。
 - **区分のマスタ:** 「業務区分」（`categories`、タスクの分類）と「プロジェクト区分」（`project_categories`、`projects.category_id`。開発・改造など）は別のテーブル。どちらも名前・色・並び順・有効の4項目で、API は `admin.ts` の `masterRoutes` で共通化し、登録画面も `CategoriesPage.tsx` の `MasterPage` を共有する。
 - **負荷ヒートマップ:** 画面側で shared の `computeWorkload` を使って計算する。予定工数を開始日〜期限の稼働日に均等に割り振り、週または月ごとに集計して、`daily_capacity_h × 稼働日数` と比べる。
+- **使い方ページ:** `pages/HelpPage.tsx`（`/help`）に、画面の操作をボタン名とともに書いている。操作やボタン名を変えたら、ここも直す。ページ内の目次は `<a href="#...">` ではなく `Link` を使う（`<base>` があるとトップへ移ってしまうため）。
 
 ### ビルドの注意点
 
