@@ -4,9 +4,11 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -151,6 +153,20 @@ interface MoveVars {
   /** 担当者のレーンをまたいだときだけ */
   assignee?: { id: number | null; name: string | null; group_id: number | null };
 }
+
+/**
+ * 落とし先の決め方。まずポインターのある列を選び、その列の中で一番近いカードにする（カードがなければ列そのもの）。
+ * 全体から一番近いカードを選ぶと、縦に長い列の途中から真横の列へ落としたときに、元の列のカードが選ばれてしまう。
+ */
+const collision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const card = hits.filter((h) => !isContainer(h.id));
+  if (card.length) return card;
+  const column = hits.find((h) => isContainer(h.id));
+  if (!column) return closestCorners(args);
+  const cards = args.droppableContainers.filter((d) => !isContainer(d.id) && d.data.current?.sortable?.containerId === column.id);
+  return cards.length ? closestCorners({ ...args, droppableContainers: cards }) : [column];
+};
 
 export function KanbanPage() {
   const { params } = useTaskFilters();
@@ -393,7 +409,7 @@ export function KanbanPage() {
       {tasks.data && (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={collision}
           onDragStart={onDragStart}
           onDragOver={onDragOver}
           onDragEnd={onDragEnd}
