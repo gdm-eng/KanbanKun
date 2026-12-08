@@ -77,22 +77,25 @@ export function MyWeekPage() {
       <p className="mb-3 text-sm text-slate-600">セルに時間を入れて、欄の外をクリックすると保存されます。空にすると削除されます。セルを選んでホイールを回すと{WHEEL_STEP_H}時間ずつ増減します。会議や事務など、タスクにない仕事の時間は「{MISC_LABEL}」に入れます。状態と進捗もここで変えられます。</p>
       <Loading q={logs} />
       <Loading q={misc} />
-      {/* 余った幅をタスク名の列に取らせると、入力欄が離れて行を追いにくい。幅の割合を決めて、日の列にも配る */}
+      {/* 日の列は、数字が入るだけの幅にそろえて詰める（広げると、枠が大きく離れて見える）。余った幅は、計の右の空の列に取らせる（タスク名と入力欄を離さないため） */}
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[41rem] table-fixed">
+        <table className="w-full min-w-[36rem] table-fixed">
           <thead>
             <tr>
               {/* 狭い画面では、プロジェクト・状態・進捗を列にせず、タスク名と同じ欄に出す */}
-              <th className="th w-[14%] max-xl:hidden">プロジェクト</th>
-              <th className="th w-[17%] max-lg:w-[24%] max-sm:w-32">タスク</th>
+              <th className="th w-[13%] max-xl:hidden">プロジェクト</th>
+              <th className="th xl:w-[16%]">タスク</th>
               <th className="th w-24 px-1 text-center max-lg:hidden">状態</th>
-              <th className="th w-20 px-1 text-center max-lg:hidden">進捗</th>
+              {/* 進捗と工数を取り違えないように、右をあける */}
+              <th className="th w-28 pl-1 pr-8 text-center max-lg:hidden">進捗</th>
               {days.map((d) => (
-                <th key={d} className={`th px-0.5 text-center ${dayOfWeek(d) % 6 === 0 ? 'bg-slate-100 text-slate-400' : ''}`}>
-                  {fmtDate(d)}({DOW[dayOfWeek(d)]})
+                <th key={d} className={`th w-14 px-0.5 text-center leading-tight lg:w-12 xl:w-14 ${dayOfWeek(d) % 6 === 0 ? 'bg-slate-100 text-slate-400' : ''}`}>
+                  <div>{DOW[dayOfWeek(d)]}</div>
+                  <div className="font-normal tabular-nums">{fmtDate(d)}</div>
                 </th>
               ))}
-              <th className="th text-right">計</th>
+              <th className="th w-20 text-right">計</th>
+              <th className="th max-xl:hidden" aria-hidden />
             </tr>
           </thead>
           <tbody className="group">
@@ -108,28 +111,30 @@ export function MyWeekPage() {
                   </div>
                 </td>
                 <td className="td px-1 py-1 max-lg:hidden"><StatusCell r={r} /></td>
-                <td className="td px-1 py-1 max-lg:hidden"><ProgressCell key={`${r.progress}|${r.version}`} r={r} /></td>
+                <td className="td py-1 pl-1 pr-8 max-lg:hidden"><ProgressCell key={`${r.progress}|${r.version}`} r={r} /></td>
                 {days.map((d) => (
-                  <td key={d} className={`td px-1 py-1 ${dayOfWeek(d) % 6 === 0 ? WEEKEND : ''}`}>
+                  <td key={d} className={`td px-0.5 py-1 ${dayOfWeek(d) % 6 === 0 ? WEEKEND : ''}`}>
                     <HourCell key={`${r.task_id}|${d}|${logMap.get(`${r.task_id}|${d}`) ?? ''}`} path="/worklogs" body={{ task_id: r.task_id }} label={r.task_name} date={d} saved={logMap.get(`${r.task_id}|${d}`)} />
                   </td>
                 ))}
                 <td className="td text-right tabular-nums">{fmtH(days.reduce((s, d) => s + (logMap.get(`${r.task_id}|${d}`) ?? 0), 0))}</td>
+                <td className="td max-xl:hidden" aria-hidden />
               </tr>
             ))}
             {rows.size === 0 && (
-              <tr><td className="td text-center text-slate-400" colSpan={12}>担当している未完了の作業タスクがありません</td></tr>
+              <tr><td className="td text-center text-slate-400" colSpan={13}>担当している未完了の作業タスクがありません</td></tr>
             )}
             <tr className={ROW}>
               <td className="td max-xl:hidden" />
               <td className="td font-medium">{MISC_LABEL}</td>
               <td className="td max-lg:hidden" colSpan={2} />
               {days.map((d) => (
-                <td key={d} className={`td px-1 py-1 ${dayOfWeek(d) % 6 === 0 ? WEEKEND : ''}`}>
+                <td key={d} className={`td px-0.5 py-1 ${dayOfWeek(d) % 6 === 0 ? WEEKEND : ''}`}>
                   <HourCell key={`${d}|${miscMap.get(d) ?? ''}`} path="/misc-logs" label={MISC_LABEL} date={d} saved={miscMap.get(d)} />
                 </td>
               ))}
               <td className="td text-right tabular-nums">{fmtH(days.reduce((s, d) => s + (miscMap.get(d) ?? 0), 0))}</td>
+              <td className="td max-xl:hidden" aria-hidden />
             </tr>
           </tbody>
           <tfoot>
@@ -140,12 +145,13 @@ export function MyWeekPage() {
               {days.map((d) => {
                 const total = dayTotal(d);
                 return (
-                  <td key={d} className={`td text-center font-semibold tabular-nums ${total > capacity ? 'text-red-600' : ''}`}>
+                  <td key={d} className={`td px-0.5 text-center font-semibold tabular-nums ${total > capacity ? 'text-red-600' : ''}`}>
                     {total ? fmtH(total) : ''}
                   </td>
                 );
               })}
               <td className="td text-right font-semibold tabular-nums">{fmtH(days.reduce((s, d) => s + dayTotal(d), 0))}</td>
+              <td className="td max-xl:hidden" aria-hidden />
             </tr>
           </tfoot>
         </table>
@@ -248,7 +254,7 @@ function NumberCell({ label, saved, max, step, integer = false, disabled, pendin
   return (
     <input
       ref={ref}
-      className={`input text-center tabular-nums disabled:bg-slate-100 disabled:text-slate-500 ${integer ? 'pr-5' : ''} ${pending ? 'bg-blue-50' : ''}`}
+      className={`input text-center tabular-nums disabled:bg-slate-100 disabled:text-slate-500 ${integer ? 'pr-5' : 'px-1'} ${pending ? 'bg-blue-50' : ''}`}
       inputMode={integer ? 'numeric' : 'decimal'}
       value={v}
       disabled={disabled}
