@@ -30,7 +30,7 @@ export function App() {
   const me = useMe();
   return (
     <div className="min-h-screen">
-      <header className="bg-slate-800 print:hidden">
+      <header className="keep-scrollbar-space bg-slate-800 print:hidden">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-1 px-4 py-2">
           <span className="mr-4 font-bold text-white">Kanban君</span>
           <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
@@ -66,28 +66,30 @@ export function App() {
           <button className={subNavClass({ isActive: false })} onClick={() => location.assign(apiUrl('/logout'))}>ログアウト</button>
         </div>
       </header>
-      <main className="mx-auto max-w-[1400px] p-4 print:max-w-none print:p-0">
-        <Routes>
-          <Route path="/" element={<ProjectsPage />} />
-          <Route path="/projects" element={<ProjectListPage />} />
-          <Route path="/projects/:id" element={<ProjectDetailPage />} />
-          <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/gantt" element={<GanttPage />} />
-          <Route path="/kanban" element={<KanbanPage />} />
-          <Route path="/workload" element={<WorkloadPage />} />
-          <Route path="/my-week" element={<MyWeekPage />} />
-          <Route path="/templates" element={<TemplatesPage />} />
-          <Route path="/admin/users" element={<UsersPage />} />
-          <Route path="/admin/groups" element={<GroupsPage />} />
-          <Route path="/admin/categories" element={<CategoriesPage />} />
-          <Route path="/admin/project-categories" element={<ProjectCategoriesPage />} />
-          <Route path="/admin/calendar" element={<CalendarPage />} />
-          <Route path="/admin/backup" element={<BackupPage />} />
-          <Route path="/account" element={<AccountPage />} />
-          <Route path="/help" element={<HelpPage />} />
-          <Route path="*" element={<p>ページが見つかりません</p>} />
-        </Routes>
-      </main>
+      <div className="keep-scrollbar-space">
+        <main className="mx-auto max-w-[1400px] p-4 print:max-w-none print:p-0">
+          <Routes>
+            <Route path="/" element={<ProjectsPage />} />
+            <Route path="/projects" element={<ProjectListPage />} />
+            <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/gantt" element={<GanttPage />} />
+            <Route path="/kanban" element={<KanbanPage />} />
+            <Route path="/workload" element={<WorkloadPage />} />
+            <Route path="/my-week" element={<MyWeekPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/admin/users" element={<UsersPage />} />
+            <Route path="/admin/groups" element={<GroupsPage />} />
+            <Route path="/admin/categories" element={<CategoriesPage />} />
+            <Route path="/admin/project-categories" element={<ProjectCategoriesPage />} />
+            <Route path="/admin/calendar" element={<CalendarPage />} />
+            <Route path="/admin/backup" element={<BackupPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/help" element={<HelpPage />} />
+            <Route path="*" element={<p>ページが見つかりません</p>} />
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { BrowserRouter } from 'react-router';
 import { ApiErr } from './api.ts';
 import { App } from './App.tsx';
+import { trackScrollbarWidth } from './scrollbar.ts';
 import { BASE_PATH } from './basePath.ts';
 import './index.css';
 
@@ -19,6 +20,7 @@ const queryClient: QueryClient = new QueryClient({
   }),
 });
 
+trackScrollbarWidth();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

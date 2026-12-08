@@ -13,6 +13,16 @@
 }
 
 @layer components {
+  /*
+   * スクロールバーの有無で、メニューや本文が左右にずれないように、出ていないときも同じ幅を右に空ける。
+   * scrollbar-gutter だと空けた場所に背景を塗れず、メニューの帯が途中で切れるので、内側の余白で空ける。
+   * 100vw - 100% は、いま出ているスクロールバーの幅。
+   */
+  @media screen {
+    .keep-scrollbar-space {
+      padding-right: max(0px, calc(var(--scrollbar-w, 0px) - (100vw - 100%)));
+    }
+  }
   .btn {
     @apply inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:opacity-50;
   }
