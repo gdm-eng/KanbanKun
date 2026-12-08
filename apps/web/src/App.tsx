@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router';
 import { useMe } from './api.ts';
 import { apiUrl } from './basePath.ts';
+import { MoreMenu } from './components/MoreMenu.tsx';
 import { ProjectMenu } from './components/ProjectMenu.tsx';
 import { ProjectsPage } from './pages/ProjectsPage.tsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.tsx';
@@ -44,13 +45,8 @@ export function App() {
             <NavLink to="/my-gantt" className={navClass}>マイガント</NavLink>
             <NavLink to="/kanban" className={navClass}>カンバン</NavLink>
             <NavLink to="/my-week" className={navClass}>実績入力</NavLink>
-          </div>
-          <span className="mx-1 h-5 w-px bg-slate-600 max-sm:hidden" aria-hidden />
-          {/* リーダーが全体を見る画面 */}
-          <div className="flex flex-wrap items-center gap-1">
-            <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>
-            <NavLink to="/gantt" className={navClass}>ガント一覧</NavLink>
-            <NavLink to="/workload" className={navClass}>負荷</NavLink>
+            {/* リーダーが全体を見る画面は、まとめて開く */}
+            <MoreMenu className={navClass} />
           </div>
           {/* 設定・管理系は右側にまとめ、ふだん使う画面と分ける */}
           {/* 見出し文字は置かない（タブと間違えて押してしまうため）。枠の色で区別する */}

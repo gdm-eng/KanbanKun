@@ -50,6 +50,7 @@ const SECTIONS: Section[] = [
           <li>仕事が進んだら<To to="/kanban">カンバン</To>でカードを動かし、かかった時間を<To to="/my-week">実績入力</To>に入れる</li>
           <li>遅れや期限超過は<To to="/">ダッシュボード</To>で、日程は<To to="/gantt">ガント一覧</To>で確かめる</li>
         </ol>
+        <p className="text-slate-600">タスク一覧・ガント一覧・負荷は、画面の上の<B>その他 ▾</B>の中にあります。</p>
       </>
     ),
   },

@@ -1,41 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { PROJECT_STATUS_LABELS, type ProjectSummary } from '@kanbankun/shared';
 import { get } from '../api.ts';
 import { recentProjectIds } from '../recentProjects.ts';
 import { Loading } from './ui.tsx';
+import { useDropdown } from './useDropdown.ts';
 
 const RECENT_COUNT = 5;
 
 /** 上のメニューの「プロジェクト」の横の ▾。どの画面からでも、プロジェクトのページを直接開く */
 export function ProjectMenu() {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const location = useLocation();
-
-  // 画面を移ったら閉じる（ブラウザの「戻る」でも）
-  useEffect(() => setOpen(false), [location.key]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
+  const { open, setOpen, root, button } = useDropdown();
   return (
     <div ref={root} className="relative">
       <button
