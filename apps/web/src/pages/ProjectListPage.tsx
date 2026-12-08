@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, todayString, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
@@ -50,6 +50,18 @@ const sortValue: Record<SortKey, (p: ProjectSummary, categoryOrder: Map<number, 
   updated_at: (p) => p.updated_at,
 };
 
+/**
+ * 印刷（PDF出力）のときの紙と文字の大きさ。14列を A4 横の幅に収める。
+ * ほかの画面の印刷を変えないように、この画面を開いている間だけ効かせる。
+ */
+const PRINT_CSS = `
+@page { size: A4 landscape; margin: 10mm 8mm 12mm; @top-left { content: " "; } @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #64748b; } }
+@media print {
+  html { font-size: 12px; }
+  .th, .td { padding-left: 4px; padding-right: 4px; }
+  body { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}`;
+
 /** 状態の初期値（何も指定がないとき）: 完了以外 */
 const DEFAULT_STATUSES: ProjectStatus[] = ['active', 'on_hold'];
 
@@ -78,6 +90,24 @@ export function ProjectListPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ProjectSummary | null>(null);
   const [fromTemplate, setFromTemplate] = useState(false);
+
+  // PDF のファイル名は、ブラウザがページの題名から決める（Ctrl+P で印刷したときも同じ）
+  useEffect(() => {
+    const title = document.title;
+    const before = () => {
+      document.title = `プロジェクト一覧_${todayString()}`;
+    };
+    const after = () => {
+      document.title = title;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+      after();
+    };
+  }, []);
 
   const toggleStatus = (s: ProjectStatus) => {
     const n = new Set(statuses);
@@ -108,9 +138,18 @@ export function ProjectListPage() {
     });
   const total = projects.data?.length ?? 0;
 
+  // 印刷したものだけを見ても、何の一覧か分かるように出す
+  const conditions = [
+    `状態: ${PROJECT_STATUSES.filter((s) => statuses.has(s)).map((s) => PROJECT_STATUS_LABELS[s]).join('・') || 'なし'}`,
+    categoryParam && `区分: ${categoryParam === 'none' ? NO_PROJECT_CATEGORY_LABEL : (projectCategories.data?.find((c) => String(c.id) === categoryParam)?.name ?? '')}`,
+    q.trim() && `検索: ${q.trim()}`,
+  ].filter(Boolean);
+
   const th = (k: SortKey, children: string, right = false) => (
     <th key={k} className={`th whitespace-nowrap ${right ? 'text-right' : ''}`}>
-      <button className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => sortBy(k)}>
+      {/* ボタンの中の文字は、印刷の2ページ目以降の見出しに出ないので、印刷では文字だけにする */}
+      <span className="hidden print:inline">{children}</span>
+      <button className="inline-flex items-center gap-1 hover:text-slate-900 print:hidden" onClick={() => sortBy(k)}>
         {children}
         <span className="w-2 text-[10px]">{sortKey === k ? (desc ? '▼' : '▲') : ''}</span>
       </button>
@@ -119,7 +158,13 @@ export function ProjectListPage() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
+      <style>{PRINT_CSS}</style>
+      <div className="mb-2 hidden items-baseline gap-4 print:flex">
+        <h1 className="text-lg font-bold">プロジェクト一覧</h1>
+        <span className="text-sm">{todayString().replaceAll('-', '/')} 現在</span>
+        <span className="text-sm text-slate-600">{conditions.join('　')}　{rows.length}件</span>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-3 print:hidden">
         <h1 className="text-lg font-bold">プロジェクト</h1>
         <input className="input w-60" placeholder="名前・説明・進捗状況で検索" value={q} onChange={(e) => update('q', e.target.value)} />
         <select className="input w-auto" value={categoryParam} onChange={(e) => update('category', e.target.value)} aria-label="区分">
@@ -134,15 +179,16 @@ export function ProjectListPage() {
             </label>
           ))}
         </div>
-        <button className="btn ml-auto" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
+        <button className="btn ml-auto" disabled={rows.length === 0} title="印刷の画面が開きます。送信先で「PDF に保存」を選びます" onClick={() => window.print()}>PDF出力</button>
+        <button className="btn" onClick={() => setFromTemplate(true)}>テンプレートから作成</button>
         <button className="btn btn-primary" onClick={() => setCreating(true)}>＋ プロジェクト</button>
       </div>
       <Loading q={projects} />
       {projects.data && (
         <>
-          <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　行を押すとプロジェクトを開きます。進捗状況を押すと編集、見出しを押すと並べ替えます</p>
-          <div className="card overflow-x-auto">
-            <table className="w-full min-w-[1400px]">
+          <p className="mb-2 text-xs text-slate-500 print:hidden">{rows.length}件 / 全{total}件　行を押すとプロジェクトを開きます。進捗状況を押すと編集、見出しを押すと並べ替えます</p>
+          <div className="card overflow-x-auto print:overflow-visible print:rounded-none print:border-x-0 print:border-b-0 print:shadow-none">
+            <table className="w-full min-w-[1400px] print:min-w-0">
               <thead>
                 <tr>
                   {th('name', 'プロジェクト')}
@@ -163,11 +209,11 @@ export function ProjectListPage() {
               </thead>
               <tbody>
                 {rows.map((p) => (
-                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => !isSelectingText() && navigate(`/projects/${p.id}`)}>
-                    <td className="td min-w-44 max-w-80">
-                      <Link className="font-medium text-blue-700 hover:underline" to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                      {p.description && <div className="truncate text-xs text-slate-500" title={p.description}>{p.description}</div>}
-                      <div className="mt-1 flex gap-1">
+                  <tr key={p.id} className="cursor-pointer break-inside-avoid hover:bg-slate-50" onClick={() => !isSelectingText() && navigate(`/projects/${p.id}`)}>
+                    <td className="td min-w-44 max-w-80 print:min-w-32">
+                      <Link className="font-medium text-blue-700 hover:underline print:text-slate-900" to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
+                      {p.description && <div className="truncate text-xs text-slate-500 print:whitespace-normal" title={p.description}>{p.description}</div>}
+                      <div className="mt-1 flex gap-1 print:hidden">
                         <Link className="btn btn-sm whitespace-nowrap" to={`/projects/${p.id}?view=list`} onClick={(e) => e.stopPropagation()}>一覧</Link>
                         <Link className="btn btn-sm whitespace-nowrap" to={`/projects/${p.id}?view=gantt`} onClick={(e) => e.stopPropagation()}>ガント</Link>
                       </div>
@@ -179,7 +225,7 @@ export function ProjectListPage() {
                     <td className="td"><NextMilestoneCell p={p} /></td>
                     {/* ここだけは、行とは別に編集を開く */}
                     <td
-                      className="td group min-w-64 max-w-md align-top text-sm hover:bg-blue-50"
+                      className="td group min-w-64 max-w-md align-top text-sm hover:bg-blue-50 print:w-[32%] print:max-w-none"
                       title="押すと編集します"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -190,7 +236,7 @@ export function ProjectListPage() {
                         <div className="min-w-0 flex-1">
                           {p.status_note ? (
                             <>
-                              <StatusNote note={p.status_note} className="line-clamp-4" />
+                              <StatusNote note={p.status_note} className="line-clamp-4 print:line-clamp-none" />
                               <StatusNoteDate at={p.status_note_updated_at} />
                             </>
                           ) : (
@@ -198,7 +244,7 @@ export function ProjectListPage() {
                           )}
                         </div>
                         <button
-                          className="shrink-0 text-slate-300 group-hover:text-blue-700 focus-visible:text-blue-700"
+                          className="shrink-0 text-slate-300 print:hidden group-hover:text-blue-700 focus-visible:text-blue-700"
                           aria-label={`${p.name} の進捗状況を編集`}
                           onClick={(e) => {
                             e.stopPropagation();
