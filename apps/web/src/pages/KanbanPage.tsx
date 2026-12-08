@@ -33,6 +33,7 @@ import { api, get, useGroups, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { TaskFilterBar, useTaskFilters } from '../components/TaskFilters.tsx';
 import { CategoryChip, fmtDate, Loading, WaitBadge } from '../components/ui.tsx';
+import { useStoredDays } from '../storedDays.ts';
 
 const COLUMN_STYLE: Record<TaskStatus, string> = {
   todo: 'border-t-slate-400',
@@ -124,27 +125,6 @@ function useStoredFlag(key: string) {
 /** 日数の選択肢。0 はすべて表示 */
 const DAYS_OPTIONS = [7, 14, 30, 0] as const;
 
-/** 日数の選択をブラウザに覚えておく（完了列の期間・未着手列の先読みの期間） */
-function useStoredDays(key: string, defaultDays: number) {
-  const [days, setDays] = useState<number>(() => {
-    try {
-      const v = Number(localStorage.getItem(key) ?? defaultDays);
-      return (DAYS_OPTIONS as readonly number[]).includes(v) ? v : defaultDays;
-    } catch {
-      return defaultDays;
-    }
-  });
-  const change = (v: number) => {
-    setDays(v);
-    try {
-      localStorage.setItem(key, String(v));
-    } catch {
-      /* 保存できなくても動作に影響しない */
-    }
-  };
-  return [days, change] as const;
-}
-
 interface MoveVars {
   t: TaskRow;
   status: TaskStatus;
@@ -171,9 +151,9 @@ const collision: CollisionDetection = (args) => {
 export function KanbanPage() {
   const { params } = useTaskFilters();
   // 完了列は、完了してから何日までを出すか（既定 7日）
-  const [doneDays, setDoneDays] = useStoredDays('kanbanDoneDays', 7);
+  const [doneDays, setDoneDays] = useStoredDays('kanbanDoneDays', DAYS_OPTIONS, 7);
   // 未着手列は、開始日が今日から何日先までのものを出すか（既定 すべて）
-  const [todoDays, setTodoDays] = useStoredDays('kanbanTodoDays', 0);
+  const [todoDays, setTodoDays] = useStoredDays('kanbanTodoDays', DAYS_OPTIONS, 0);
   // カンバンでは状態の絞り込みは使わない（列そのものが状態）
   const q = new URLSearchParams(params);
   q.delete('status');

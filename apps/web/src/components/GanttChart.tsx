@@ -75,6 +75,8 @@ export interface GanttChartProps {
   showProjectRows?: boolean;
   /** 行の並べ方（既定はプロジェクト別） */
   groupBy?: GanttGroupBy;
+  /** 予定がすべて過去でも、最初に今日を見せる（マイガント） */
+  pastFocusToday?: boolean;
   onOpenTask: (t: Task) => void;
   /** 確定前の変更案。元の位置を点線で残し、変わらないタスクは薄くする。この間はドラッグできない */
   draft: SchedulePlan | null;
@@ -161,6 +163,7 @@ export function GanttChart({
   hideNonWorkdays = false,
   showProjectRows,
   groupBy = 'project',
+  pastFocusToday = false,
   onOpenTask,
   draft,
   comparison,
@@ -232,12 +235,12 @@ export function GanttChart({
     // 最初に見せる位置: 予定の期間に今日が入っていれば今日、そうでなければ予定の最初
     const first = dates[0] ?? today;
     const last = dates[dates.length - 1] ?? today;
-    const focus = today >= first && today <= last ? today : first;
+    const focus = today >= first && (today <= last || pastFocusToday) ? today : first;
     let from = addDays(startOfWeek(first < today ? first : today), -7);
     if (zoom === 'month') from = `${from.slice(0, 7)}-01`;
     const to = addDays(last > today ? last : today, zoom === 'day' ? 14 : 45);
     return { from, days: eachDay(from, to), focus };
-  }, [projects, groupBy, today, zoom, draft, comparison]);
+  }, [projects, groupBy, pastFocusToday, today, zoom, draft, comparison]);
 
   const axis = useMemo(
     () => buildAxis(days, hideNonWorkdays ? (d) => isWorkday(d, overrides) : () => true),
