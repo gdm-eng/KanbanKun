@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeWorkload, makeBuckets, spreadEstimate, type LoadTask } from './workload.ts';
+import { computeActuals, computeWorkload, makeBuckets, spreadEstimate, sumActuals, type LoadTask } from './workload.ts';
 import type { OverrideType } from './calendar.ts';
 
 const task = (p: Partial<LoadTask>): LoadTask => ({
@@ -67,5 +67,25 @@ describe('computeWorkload', () => {
     expect(u1.get('2026-12-14')).toMatchObject({ hours: 8, capacity: 40, tasks: [{ id: 10, hours: 8 }] });
     expect(w.get(2)!.get('2026-12-07')!.hours).toBe(0);
     expect(w.get(0)!.get('2026-12-07')).toMatchObject({ hours: 2, capacity: 0 });
+  });
+});
+
+describe('computeActuals', () => {
+  const buckets = makeBuckets('week', '2026-12-07', 2);
+  const log = (user_id: number, task_id: number | null, work_date: string, hours: number) => ({ user_id, task_id, work_date, hours });
+
+  it('記録した人と期間ごとに、タスクの時間をまとめる。期間の外は数えない', () => {
+    const a = computeActuals(
+      [log(1, 10, '2026-12-07', 3), log(1, 10, '2026-12-13', 2), log(1, null, '2026-12-08', 1), log(1, 10, '2026-12-14', 4), log(2, 10, '2026-12-07', 5), log(1, 10, '2026-12-06', 9)],
+      buckets,
+    );
+    expect(a.get(1)!.get('2026-12-07')).toEqual({ hours: 6, tasks: [{ id: 10, hours: 5 }, { id: null, hours: 1 }] });
+    expect(a.get(1)!.get('2026-12-14')).toEqual({ hours: 4, tasks: [{ id: 10, hours: 4 }] });
+    expect(a.get(2)!.get('2026-12-14')).toBeUndefined();
+  });
+
+  it('グループの小計では、同じタスクを1つにまとめる', () => {
+    const a = computeActuals([log(1, 10, '2026-12-07', 3), log(2, 10, '2026-12-07', 5)], buckets);
+    expect(sumActuals([1, 2, 3].map((id) => a.get(id)?.get('2026-12-07')))).toEqual({ hours: 8, tasks: [{ id: 10, hours: 8 }] });
   });
 });

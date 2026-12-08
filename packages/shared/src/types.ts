@@ -192,6 +192,14 @@ export interface MiscLog {
   hours: number;
 }
 
+/** 負荷画面に出す実績（全員分） */
+export interface WorkloadActuals {
+  /** 人×日×タスク。task_id が null はその他雑務 */
+  logs: { user_id: number; task_id: number | null; work_date: string; hours: number }[];
+  /** logs に出てくるタスク */
+  tasks: Pick<TaskRow, 'id' | 'name' | 'start_date' | 'due_date' | 'project_id' | 'project_name'>[];
+}
+
 export interface Template {
   id: number;
   kind: 'project' | 'task_set' | 'task';

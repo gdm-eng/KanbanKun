@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { miscLogUpsertSchema, workLogUpsertSchema, type MiscLog, type WorkLog } from '@kanbankun/shared';
+import { miscLogUpsertSchema, workLogUpsertSchema, type MiscLog, type WorkLog, type WorkloadActuals } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
 import { notFound, parse } from '../errors.ts';
@@ -65,6 +65,43 @@ export function workLogRoutes(db: DB) {
     return c.json(
       get<WorkLog>(db, `${SELECT} WHERE w.task_id = ? AND w.user_id = ? AND w.work_date = ?`, input.task_id, userId, input.work_date),
     );
+  });
+
+  /** 負荷画面用の全員の実績。?from=&to=&project_id=&category_id=（none で区分なし）。絞り込んだら、どちらにも属さないその他雑務は外す */
+  app.get('/workload/actuals', (c) => {
+    const { from = '', to = '9999-12-31', project_id, category_id } = c.req.query();
+    const where = ['w.work_date >= ?', 'w.work_date <= ?'];
+    const params: unknown[] = [from, to];
+    if (project_id) {
+      where.push('m.project_id = ?');
+      params.push(Number(project_id));
+    }
+    if (category_id === 'none') where.push('t.category_id IS NULL');
+    else if (category_id) {
+      where.push('t.category_id = ?');
+      params.push(Number(category_id));
+    }
+    const source = `FROM work_logs w JOIN tasks t ON t.id = w.task_id
+      LEFT JOIN milestones m ON m.id = t.milestone_id LEFT JOIN projects p ON p.id = m.project_id
+      WHERE ${where.join(' AND ')}`;
+    const logs = all<WorkloadActuals['logs'][number]>(db, `SELECT w.user_id, w.task_id, w.work_date, w.hours ${source} ORDER BY w.work_date, w.id`, ...params);
+    if (!project_id && !category_id) {
+      logs.push(
+        ...all<WorkloadActuals['logs'][number]>(
+          db,
+          'SELECT user_id, NULL AS task_id, work_date, hours FROM misc_logs WHERE work_date >= ? AND work_date <= ? ORDER BY work_date, user_id',
+          from,
+          to,
+        ),
+      );
+    }
+    const tasks = all<WorkloadActuals['tasks'][number]>(
+      db,
+      `SELECT DISTINCT t.id, t.name, t.start_date, t.due_date, m.project_id, p.name AS project_name ${source}`,
+      ...params,
+    );
+    const data: WorkloadActuals = { logs, tasks };
+    return c.json(data);
   });
 
   /** 自分のその他雑務の時間。?from=&to= */

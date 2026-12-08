@@ -122,3 +122,32 @@ export function computeWorkload(
   }
   return result;
 }
+
+export interface ActualCell {
+  hours: number;
+  /** 時間を記録したタスクと、その時間。id が null はその他雑務 */
+  tasks: { id: number | null; hours: number }[];
+}
+
+/** 複数のセルを足し合わせる。同じタスクは1つにまとめる */
+export function sumActuals(cells: readonly (ActualCell | undefined)[]): ActualCell {
+  const byTask = new Map<number | null, number>();
+  for (const c of cells) for (const t of c?.tasks ?? []) byTask.set(t.id, (byTask.get(t.id) ?? 0) + t.hours);
+  return { hours: [...byTask.values()].reduce((s, h) => s + h, 0), tasks: [...byTask].map(([id, hours]) => ({ id, hours })) };
+}
+
+/** 記録した人 × バケツの実績工数。task_id が null の記録はその他雑務。記録のないところは入れない */
+export function computeActuals(
+  logs: readonly { user_id: number; task_id: number | null; work_date: string; hours: number }[],
+  buckets: readonly Bucket[],
+): Map<number, Map<string, ActualCell>> {
+  const result = new Map<number, Map<string, ActualCell>>();
+  for (const l of logs) {
+    const key = buckets.find((b) => l.work_date >= b.from && l.work_date <= b.to)?.key;
+    if (!key) continue;
+    let row = result.get(l.user_id);
+    if (!row) result.set(l.user_id, (row = new Map()));
+    row.set(key, sumActuals([row.get(key), { hours: l.hours, tasks: [{ id: l.task_id, hours: l.hours }] }]));
+  }
+  return result;
+}

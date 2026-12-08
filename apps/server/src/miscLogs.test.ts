@@ -99,6 +99,25 @@ describe('その他雑務の時間', () => {
     expect(await load('&group_id=none')).toEqual([[null, 0, 3, 1], 1]);
   });
 
+  it('負荷画面の実績は全員分を返す。プロジェクトか業務区分で絞り込んだら雑務を外す', async () => {
+    const { p, t } = await project();
+    await call('POST', '/users', { login_id: 'taro', name: '太郎', password: 'password1' });
+    const other = (await call('POST', '/tasks', { name: 'プロジェクトなし' })).body;
+    await call('PUT', '/worklogs', { task_id: other.id, work_date: monday, hours: 2 }, 'taro:password1');
+    await call('PUT', '/worklogs', { task_id: t.id, work_date: addDays(monday, 7), hours: 9 });
+    await put(monday, 1, 'taro:password1');
+    const load = async (query = '') => (await call('GET', `/workload/actuals?from=${monday}&to=${addDays(monday, 6)}${query}`)).body;
+    const all = await load();
+    expect(all.logs).toEqual([
+      { user_id: 1, task_id: t.id, work_date: monday, hours: 3 },
+      { user_id: 2, task_id: other.id, work_date: monday, hours: 2 },
+      { user_id: 2, task_id: null, work_date: monday, hours: 1 },
+    ]);
+    expect(all.tasks.map((x: { name: string; project_name: string | null }) => [x.name, x.project_name]).sort()).toEqual([['A', 'PJ'], ['プロジェクトなし', null]]);
+    expect((await load(`&project_id=${p.id}`)).logs).toHaveLength(1);
+    expect((await load('&category_id=none')).logs.map((l: { task_id: number }) => l.task_id)).toEqual([t.id, other.id]);
+  });
+
   it('Excel の実績工数に、行と列を足す。プロジェクトで絞り込んだときは出さない', async () => {
     const { p } = await project();
     await put(monday, 1);
