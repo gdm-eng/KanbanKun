@@ -33,16 +33,23 @@ export function App() {
       <header className="keep-scrollbar-space bg-slate-800 print:hidden">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-1 px-4 py-2">
           <span className="mr-4 font-bold text-white">Kanban君</span>
-          <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
-          <div className="flex items-center">
-            <NavLink to="/projects" className={navClass}>プロジェクト</NavLink>
-            <ProjectMenu />
+          {/* 最初に出るダッシュボードと、全員がふだん使う画面 */}
+          <div className="flex flex-wrap items-center gap-1">
+            <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
+            <div className="flex items-center">
+              <NavLink to="/projects" className={navClass}>プロジェクト</NavLink>
+              <ProjectMenu />
+            </div>
+            <NavLink to="/kanban" className={navClass}>カンバン</NavLink>
+            <NavLink to="/my-week" className={navClass}>実績入力</NavLink>
           </div>
-          <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>
-          <NavLink to="/gantt" className={navClass}>ガント</NavLink>
-          <NavLink to="/kanban" className={navClass}>カンバン</NavLink>
-          <NavLink to="/workload" className={navClass}>負荷</NavLink>
-          <NavLink to="/my-week" className={navClass}>実績入力</NavLink>
+          <span className="mx-2 h-5 w-px bg-slate-600 max-sm:hidden" aria-hidden />
+          {/* リーダーが全体を見る画面 */}
+          <div className="flex flex-wrap items-center gap-1">
+            <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>
+            <NavLink to="/gantt" className={navClass}>ガント</NavLink>
+            <NavLink to="/workload" className={navClass}>負荷</NavLink>
+          </div>
           {/* 設定・管理系は右側にまとめ、ふだん使う画面と分ける */}
           {/* 見出し文字は置かない（タブと間違えて押してしまうため）。枠の色で区別する */}
           <div className="ml-auto flex flex-wrap items-center gap-1 rounded-lg bg-slate-900/50 px-1 py-1">
