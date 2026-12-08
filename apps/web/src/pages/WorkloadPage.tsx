@@ -88,7 +88,6 @@ export function WorkloadPage() {
   const [start, setStart] = useState(startOfWeek(todayString()));
   const [projectId, setProjectId] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [includeDone, setIncludeDone] = useState(false);
   const [groupId, setGroupId] = useState('');
   const [groupRows, setGroupRows] = useGroupRows();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -100,10 +99,10 @@ export function WorkloadPage() {
   const cal = useCalendar();
   const categories = useCategories();
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
-  const params = new URLSearchParams({ kind: 'work' });
+  // 終わった仕事も、その期間の負荷だったことに変わりはないので、完了したタスク・プロジェクトも含める
+  const params = new URLSearchParams({ kind: 'work', include_closed: '1' });
   if (projectId) params.set('project_id', projectId);
   if (categoryId) params.set('category_id', categoryId);
-  if (!includeDone) params.set('status', 'todo,doing,hold');
   const tasks = useQuery({ queryKey: ['tasks', 'workload', params.toString()], queryFn: () => get<TaskRow[]>(`/tasks?${params}`) });
 
   const buckets = useMemo(() => makeBuckets(grain, start, count), [grain, start, count]);
@@ -113,7 +112,8 @@ export function WorkloadPage() {
     [tasks.data, cal.data, activeUsers, buckets],
   );
   const taskById = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t])), [tasks.data]);
-  const unestimated = tasks.data?.filter((t) => !t.estimate_h || (!t.start_date && !t.due_date)).length ?? 0;
+  // 入力を促すためのものなので、未完了のタスクだけ数える
+  const unestimated = tasks.data?.filter((t) => t.status !== 'done' && (!t.estimate_h || (!t.start_date && !t.due_date))).length ?? 0;
 
   // ---- 行: グループで絞り込み、まとめるときはグループの小計の下にメンバーを並べる ----
   const shownUsers = activeUsers.filter((u) =>
@@ -177,8 +177,8 @@ export function WorkloadPage() {
         <button className="btn btn-sm" onClick={() => changeGrain(grain)}>今日</button>
         <button className="btn btn-sm" onClick={() => shift(grain === 'week' ? 4 : 3)}>▶</button>
         <select className="input w-auto" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-          <option value="">全プロジェクト（完了以外）</option>
-          {projects.data?.filter((p) => p.status !== 'closed').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="">全プロジェクト</option>
+          {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <select className="input w-auto" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">全業務区分</option>
@@ -192,9 +192,6 @@ export function WorkloadPage() {
         </select>
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={groupRows} onChange={(e) => setGroupRows(e.target.checked)} /> グループごとにまとめる
-        </label>
-        <label className="flex items-center gap-1 text-sm text-slate-600">
-          <input type="checkbox" checked={includeDone} onChange={(e) => setIncludeDone(e.target.checked)} /> 完了タスクも含める
         </label>
       </div>
 
@@ -283,7 +280,7 @@ export function WorkloadPage() {
       )}
       {unestimated > 0 && (
         <p className="mt-2 text-xs text-slate-500">
-          予定工数か日付が入っていない作業タスクが {unestimated} 件あり、負荷には含まれていません。
+          予定工数か日付が入っていない未完了の作業タスクが {unestimated} 件あり、負荷には含まれていません。
         </p>
       )}
 
