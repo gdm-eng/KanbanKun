@@ -55,10 +55,10 @@ export function App() {
               <NavLink to="/templates" className={subNavClass}>テンプレート</NavLink>
               {me.data?.is_admin && (
                 <>
+                  <NavLink to="/admin/project-categories" className={subNavClass}>プロジェクト区分</NavLink>
+                  <NavLink to="/admin/categories" className={subNavClass}>業務区分</NavLink>
                   <NavLink to="/admin/users" className={subNavClass}>ユーザー</NavLink>
                   <NavLink to="/admin/groups" className={subNavClass}>グループ</NavLink>
-                  <NavLink to="/admin/categories" className={subNavClass}>業務区分</NavLink>
-                  <NavLink to="/admin/project-categories" className={subNavClass}>プロジェクト区分</NavLink>
                   <NavLink to="/admin/calendar" className={subNavClass}>休日</NavLink>
                   <NavLink to="/admin/backup" className={subNavClass}>バックアップ</NavLink>
                 </>
