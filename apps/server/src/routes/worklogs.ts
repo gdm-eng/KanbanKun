@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { workLogUpsertSchema, type WorkLog } from '@kanbankun/shared';
+import { miscLogUpsertSchema, workLogUpsertSchema, type MiscLog, type WorkLog } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
 import { notFound, parse } from '../errors.ts';
@@ -11,7 +11,7 @@ const SELECT = `SELECT w.*, u.name AS user_name, t.name AS task_name, p.id AS pr
   LEFT JOIN milestones m ON m.id = t.milestone_id
   LEFT JOIN projects p ON p.id = m.project_id`;
 
-/** 実績工数（タスク×人×日で1行） */
+/** 実績工数（タスク×人×日で1行）と、その他雑務の時間（人×日で1行） */
 export function workLogRoutes(db: DB) {
   const app = new Hono<AuthEnv>();
 
@@ -52,18 +52,44 @@ export function workLogRoutes(db: DB) {
     }
     run(
       db,
-      `INSERT INTO work_logs (task_id, user_id, work_date, hours, note) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO work_logs (task_id, user_id, work_date, hours, note) VALUES (?, ?, ?, ?, COALESCE(?, ''))
        ON CONFLICT (task_id, user_id, work_date)
-       DO UPDATE SET hours = excluded.hours, note = excluded.note, updated_at = datetime('now','localtime')`,
+       DO UPDATE SET hours = excluded.hours, note = COALESCE(?, note), updated_at = datetime('now','localtime')`,
       input.task_id,
       userId,
       input.work_date,
       input.hours,
-      input.note,
+      input.note ?? null,
+      input.note ?? null,
     );
     return c.json(
       get<WorkLog>(db, `${SELECT} WHERE w.task_id = ? AND w.user_id = ? AND w.work_date = ?`, input.task_id, userId, input.work_date),
     );
+  });
+
+  /** 自分のその他雑務の時間。?from=&to= */
+  app.get('/misc-logs', (c) => {
+    const { from = '', to = '9999-12-31' } = c.req.query();
+    return c.json(
+      all<MiscLog>(db, 'SELECT user_id, work_date, hours FROM misc_logs WHERE user_id = ? AND work_date >= ? AND work_date <= ? ORDER BY work_date', c.get('user').id, from, to),
+    );
+  });
+
+  app.put('/misc-logs', async (c) => {
+    const { work_date, hours } = parse(miscLogUpsertSchema, await c.req.json());
+    const userId = c.get('user').id;
+    if (hours === 0) run(db, 'DELETE FROM misc_logs WHERE user_id = ? AND work_date = ?', userId, work_date);
+    else {
+      run(
+        db,
+        `INSERT INTO misc_logs (user_id, work_date, hours) VALUES (?, ?, ?)
+         ON CONFLICT (user_id, work_date) DO UPDATE SET hours = excluded.hours, updated_at = datetime('now','localtime')`,
+        userId,
+        work_date,
+        hours,
+      );
+    }
+    return c.body(null, 204);
   });
 
   return app;

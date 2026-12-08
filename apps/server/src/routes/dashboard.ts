@@ -77,6 +77,18 @@ export function dashboardRoutes(db: DB) {
       ...gp,
     )!.h;
 
+    // その他雑務はプロジェクトに結び付かないので、全体を見るときだけ含める
+    const misc = projectId
+      ? 0
+      : get<{ h: number }>(
+          db,
+          `SELECT COALESCE(SUM(w.hours), 0) AS h FROM misc_logs w JOIN users wu ON wu.id = w.user_id
+           WHERE w.work_date >= ? AND w.work_date <= ? AND ${groupCond('wu')}`,
+          weekStart,
+          addDays(weekStart, 6),
+          ...gp,
+        )!.h;
+
     const projectIds = groupId
       ? all<{ id: number }>(
           db,
@@ -90,7 +102,8 @@ export function dashboardRoutes(db: DB) {
       categories,
       upcoming_milestones: upcoming,
       overdue_tasks: overdue,
-      week_actual_h: week,
+      week_actual_h: week + misc,
+      week_misc_h: misc,
       groups: groupSummary(db, scope, sp, now, weekStart),
       project_ids: projectIds,
     };
@@ -123,6 +136,17 @@ function groupSummary(db: DB, scope: string, sp: unknown[], now: string, weekSta
     addDays(weekStart, 6),
     ...sp,
   );
+  if (sp.length === 0) {
+    logs.push(
+      ...all<{ group_id: number | null; h: number }>(
+        db,
+        `SELECT wu.group_id, SUM(w.hours) AS h FROM misc_logs w JOIN users wu ON wu.id = w.user_id
+         WHERE w.work_date >= ? AND w.work_date <= ? GROUP BY wu.group_id`,
+        weekStart,
+        addDays(weekStart, 6),
+      ),
+    );
+  }
   const overrides = calendarOverrides(db);
   const weekDays = eachDay(weekStart, addDays(weekStart, 6)).filter((d) => isWorkday(d, overrides)).length;
 
@@ -138,7 +162,7 @@ function groupSummary(db: DB, scope: string, sp: unknown[], now: string, weekSta
       open_count: ts.length,
       overdue_count: ts.filter((t) => isOverdue(t, now)).length,
       open_estimate_h: ts.filter((t) => t.kind === 'work').reduce((s, t) => s + (t.estimate_h ?? 0), 0),
-      week_actual_h: unassigned ? 0 : (logs.find((l) => l.group_id === groupId)?.h ?? 0),
+      week_actual_h: unassigned ? 0 : logs.filter((l) => l.group_id === groupId).reduce((s, l) => s + l.h, 0),
       week_capacity_h: members.reduce((s, u) => s + u.daily_capacity_h, 0) * weekDays,
     };
   };

@@ -250,6 +250,17 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_schedule_baseline_milestones_milestone ON schedule_baseline_milestones(milestone_id);
   `,
+  // その他雑務の時間（タスクに結び付かない実績。人×日で1行）
+  `
+  CREATE TABLE misc_logs (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    work_date TEXT NOT NULL,
+    hours REAL NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    PRIMARY KEY (user_id, work_date)
+  );
+  CREATE INDEX idx_misc_logs_date ON misc_logs(work_date);
+  `,
 ];
 
 export function openDb(path: string): DB {

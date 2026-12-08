@@ -185,6 +185,13 @@ export interface WorkLog {
   note: string;
 }
 
+/** その他雑務の時間（人×日で1行。タスクには結び付かない） */
+export interface MiscLog {
+  user_id: number;
+  work_date: string;
+  hours: number;
+}
+
 export interface Template {
   id: number;
   kind: 'project' | 'task_set' | 'task';
@@ -252,8 +259,10 @@ export interface DashboardData {
     open_tasks: number;
   }[];
   overdue_tasks: TaskRow[];
-  /** 今週（月〜日）の実績工数の合計（グループで絞り込んだときは、そのグループの人が記録した分） */
+  /** 今週（月〜日）の実績工数の合計。その他雑務を含む（グループで絞り込んだときは、そのグループの人が記録した分） */
   week_actual_h: number;
+  /** week_actual_h のうち、その他雑務の分（プロジェクトで絞り込んだときは 0） */
+  week_misc_h: number;
   /** グループ別の状況（絞り込みに関係なく全グループ分。グループなし・未割当を含む） */
   groups: DashboardGroup[];
   /** グループで絞り込んだとき、そのグループの人が担当するタスクのあるプロジェクト。絞り込んでいなければ null */
@@ -273,7 +282,7 @@ export interface DashboardGroup {
   overdue_count: number;
   /** 未完了の作業タスクの予定工数 */
   open_estimate_h: number;
-  /** 今週の実績工数（メンバーが記録した分） */
+  /** 今週の実績工数（メンバーが記録した分。その他雑務を含む） */
   week_actual_h: number;
   /** 今週の稼働上限（メンバーの稼働上限/日 × 今週の稼働日数） */
   week_capacity_h: number;

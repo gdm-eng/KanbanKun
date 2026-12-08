@@ -1,11 +1,23 @@
 import { Hono, type Context } from 'hono';
 import ExcelJS from 'exceljs';
-import { NO_PROJECT_LABEL as NO_PROJECT, TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus, type WorkLog } from '@kanbankun/shared';
+import { MISC_LABEL, NO_PROJECT_LABEL as NO_PROJECT, TASK_KIND_LABELS, TASK_STATUS_LABELS, todayString, type TaskStatus } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, type DB } from '../db.ts';
 import { queryTasks } from '../repo.ts';
 
 const HEADER_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+
+/** 実績工数の1行。その他雑務は project_name だけを持つ */
+interface ExportLog {
+  work_date: string;
+  user_name: string;
+  project_name: string;
+  milestone_name: string;
+  task_name: string;
+  category_name: string | null;
+  hours: number;
+  note: string;
+}
 
 /** 見出し行の装飾・列幅・フィルタ・先頭行固定をまとめて設定する */
 function setupSheet(ws: ExcelJS.Worksheet, columns: { header: string; key: string; width: number; numFmt?: string }[]) {
@@ -96,12 +108,21 @@ export function exportRoutes(db: DB) {
       where.push('w.user_id = ?');
       params.push(Number(q.user_id));
     }
+    // その他雑務はプロジェクトに結び付かないので、プロジェクトで絞り込んだときは出さない
+    const misc = q.project_id
+      ? []
+      : all<{ work_date: string; user_name: string; hours: number }>(
+          db,
+          `SELECT w.work_date, u.name AS user_name, w.hours FROM misc_logs w JOIN users u ON u.id = w.user_id
+           ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`,
+          ...params,
+        );
     if (q.project_id === 'none') where.push('t.milestone_id IS NULL');
     else if (q.project_id) {
       where.push('p.id = ?');
       params.push(Number(q.project_id));
     }
-    const logs = all<WorkLog & { milestone_name: string; category_name: string | null }>(
+    const taskLogs = all<ExportLog>(
       db,
       `SELECT w.*, u.name AS user_name, t.name AS task_name, COALESCE(m.name, '') AS milestone_name, p.id AS project_id, COALESCE(p.name, '${NO_PROJECT}') AS project_name,
          c.name AS category_name
@@ -115,6 +136,12 @@ export function exportRoutes(db: DB) {
        ORDER BY w.work_date, u.name, p.id, t.id`,
       ...params,
     );
+    // 日付・担当者の順に、その人のその日のタスクの後ろへその他雑務を並べる（sort は同順位の並びを保つ）
+    const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const logs: ExportLog[] = [
+      ...taskLogs,
+      ...misc.map((m) => ({ ...m, project_name: MISC_LABEL, milestone_name: '', task_name: '', category_name: null, note: '' })),
+    ].sort((a, b) => cmp(a.work_date, b.work_date) || cmp(a.user_name, b.user_name));
 
     const wb = new ExcelJS.Workbook();
     wb.creator = c.get('user').name;
@@ -144,8 +171,8 @@ export function exportRoutes(db: DB) {
     }
 
     // 集計: 担当者 × プロジェクトの合計時間
-    const users = [...new Set(logs.map((l) => l.user_name!))].sort();
-    const projects = [...new Set(logs.map((l) => l.project_name!))];
+    const users = [...new Set(logs.map((l) => l.user_name))].sort();
+    const projects = [...new Set([...taskLogs.map((l) => l.project_name), ...(misc.length ? [MISC_LABEL] : [])])];
     const sum = new Map<string, number>();
     for (const l of logs) sum.set(`${l.user_name}\t${l.project_name}`, (sum.get(`${l.user_name}\t${l.project_name}`) ?? 0) + l.hours);
     const ps = wb.addWorksheet('担当者×プロジェクト');

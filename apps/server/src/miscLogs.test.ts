@@ -1,0 +1,106 @@
+import ExcelJS from 'exceljs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MISC_LABEL, addDays, startOfWeek, todayString } from '@kanbankun/shared';
+import { createApp } from './app.ts';
+import { clearAuthCache, hashPassword } from './auth.ts';
+import { openDb, run } from './db.ts';
+
+let app: ReturnType<typeof createApp>;
+const monday = startOfWeek(todayString());
+const auth = (login: string) => 'Basic ' + Buffer.from(login).toString('base64');
+
+async function call(method: string, path: string, body?: unknown, login = 'admin:adminpass') {
+  const res = await app.request(`/api${path}`, {
+    method,
+    headers: { Authorization: auth(login), 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+const put = (work_date: string, hours: number, login?: string) => call('PUT', '/misc-logs', { work_date, hours }, login);
+
+beforeEach(() => {
+  clearAuthCache();
+  const db = openDb(':memory:');
+  run(db, 'INSERT INTO users (login_id, name, password_hash, is_admin) VALUES (?, ?, ?, 1)', 'admin', '管理者', hashPassword('adminpass'));
+  app = createApp(db);
+});
+
+async function project() {
+  const p = (await call('POST', '/projects', { name: 'PJ' })).body;
+  const m = (await call('POST', `/projects/${p.id}/milestones`, { name: 'M' })).body;
+  const t = (await call('POST', `/milestones/${m.id}/tasks`, { name: 'A' })).body;
+  await call('PUT', '/worklogs', { task_id: t.id, work_date: monday, hours: 3, note: 'メモ' });
+  return { p, t };
+}
+
+describe('その他雑務の時間', () => {
+  it('日ごとに登録・上書き・削除する。ほかの人の分は見えない', async () => {
+    await call('POST', '/users', { login_id: 'taro', name: '太郎', password: 'password1' });
+    await put(monday, 1);
+    await put(monday, 1.5);
+    await put(addDays(monday, 1), 2);
+    await put(addDays(monday, 7), 4);
+    await put(monday, 5, 'taro:password1');
+    const week = async () =>
+      (await call('GET', `/misc-logs?from=${monday}&to=${addDays(monday, 6)}`)).body.map((l: { work_date: string; hours: number }) => [l.work_date, l.hours]);
+    expect(await week()).toEqual([[monday, 1.5], [addDays(monday, 1), 2]]);
+    expect((await put(monday, 0)).status).toBe(204);
+    expect(await week()).toEqual([[addDays(monday, 1), 2]]);
+    expect((await put(monday, 25)).status).toBe(400);
+  });
+
+  it('今週の実績（全体・グループ別）に含める。プロジェクトで絞り込んだときは含めない', async () => {
+    const { p } = await project();
+    const g = (await call('POST', '/groups', { name: '開発課' })).body;
+    await call('POST', '/users', { login_id: 'taro', name: '太郎', password: 'password1', group_id: g.id });
+    await put(monday, 1);
+    await put(addDays(monday, -1), 8);
+    await put(monday, 2, 'taro:password1');
+
+    const all = (await call('GET', '/dashboard')).body;
+    expect([all.week_actual_h, all.week_misc_h]).toEqual([6, 3]);
+    const groupHours = Object.fromEntries(all.groups.map((x: { key: string; week_actual_h: number }) => [x.key, x.week_actual_h]));
+    expect(groupHours).toMatchObject({ [`g${g.id}`]: 2, none: 4 });
+    const group = (await call('GET', `/dashboard?group_id=${g.id}`)).body;
+    expect([group.week_actual_h, group.week_misc_h]).toEqual([2, 2]);
+    const one = (await call('GET', `/dashboard?project_id=${p.id}`)).body;
+    expect([one.week_actual_h, one.week_misc_h]).toEqual([3, 0]);
+    expect((await call('GET', '/projects')).body[0].actual_h).toBe(3);
+  });
+
+  it('Excel の実績工数に、行と列を足す。プロジェクトで絞り込んだときは出さない', async () => {
+    const { p } = await project();
+    await put(monday, 1);
+    await put(addDays(monday, 1), 2);
+    const load = async (query: string) => {
+      const res = await app.request(`/api/export/worklogs.xlsx?${query}`, { headers: { Authorization: auth('admin:adminpass') } });
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await res.arrayBuffer());
+      return { list: wb.getWorksheet('実績一覧')!, pivot: wb.getWorksheet('担当者×プロジェクト')! };
+    };
+    const x = await load(`from=${monday}&to=${monday}&user_id=1`);
+    expect([2, 3].map((r) => [x.list.getRow(r).getCell(3).value, x.list.getRow(r).getCell(7).value])).toEqual([['PJ', 3], [MISC_LABEL, 1]]);
+    expect(x.list.rowCount).toBe(3);
+    expect(x.pivot.getRow(1).values).toEqual([undefined, '担当者', 'PJ', MISC_LABEL, '合計']);
+    expect(x.pivot.getRow(2).values).toEqual([undefined, '管理者', 3, 1, 4]);
+    expect((await load(`project_id=${p.id}`)).list.rowCount).toBe(2);
+  });
+
+  it('雑務の記録があるユーザーは削除できない', async () => {
+    const u = (await call('POST', '/users', { login_id: 'taro', name: '太郎', password: 'password1' })).body;
+    await put(monday, 1, 'taro:password1');
+    expect((await call('DELETE', `/users/${u.id}`)).status).toBe(400);
+  });
+});
+
+describe('タスクの実績のメモ', () => {
+  it('メモを送らずに時間だけ直すと、メモは残る。空のメモを送ると消える', async () => {
+    const { t } = await project();
+    const save = async (body: object) => (await call('PUT', '/worklogs', { task_id: t.id, work_date: monday, ...body })).body;
+    expect(await save({ hours: 4 })).toMatchObject({ hours: 4, note: 'メモ' });
+    expect(await save({ hours: 4, note: '' })).toMatchObject({ note: '' });
+    expect((await call('PUT', '/worklogs', { task_id: t.id, work_date: addDays(monday, 1), hours: 1 })).body.note).toBe('');
+  });
+});

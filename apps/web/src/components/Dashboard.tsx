@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { NO_PROJECT_LABEL, type DashboardData, type ProjectSummary } from '@kanbankun/shared';
+import { MISC_LABEL, NO_PROJECT_LABEL, type DashboardData, type ProjectSummary } from '@kanbankun/shared';
 import { CategoryChip, fmtDate, fmtH, WaitBadge } from './ui.tsx';
 
 // データ表示用の色（可視化ガイドの既定パレット）。系列: 1=青 2=橙。状態色は系列と別に固定。
@@ -38,7 +38,7 @@ export function KpiTiles({ projects, data, groupName }: { projects: ProjectSumma
       <Tile label="進行中のプロジェクト" value={`${active.length}`} sub={`保留 ${projects.filter((p) => p.status === 'on_hold').length}件`} />
       <Tile label="予定より遅れているプロジェクト" value={`${behind.length}`} sub="予定進捗より10ポイント以上遅れ" alert={behind.length > 0} />
       <Tile label="期限を過ぎた未完了タスク" value={`${data.overdue_tasks.length}`} sub="待ちタスクを含む" alert={data.overdue_tasks.length > 0} />
-      <Tile label={`今週の実績工数（${groupName ?? '全員'}）`} value={fmtH(data.week_actual_h)} />
+      <Tile label={`今週の実績工数（${groupName ?? '全員'}）`} value={fmtH(data.week_actual_h)} sub={data.week_misc_h > 0 ? `うち${MISC_LABEL} ${fmtH(data.week_misc_h)}` : undefined} />
     </div>
   );
 }

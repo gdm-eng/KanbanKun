@@ -25,6 +25,8 @@ export const TASK_KIND_LABELS = { work: '作業', wait: '待ち' } as const;
 
 /** プロジェクトに属さないタスクの、プロジェクト欄の表示 */
 export const NO_PROJECT_LABEL = 'プロジェクトなし';
+/** タスクに結び付かない実績の表示名 */
+export const MISC_LABEL = 'その他雑務';
 export type TaskKind = (typeof TASK_KINDS)[number];
 
 export const userCreateSchema = z.object({
@@ -165,8 +167,12 @@ export const workLogUpsertSchema = z.object({
   task_id: z.number().int(),
   work_date: date,
   hours: z.number().min(0).max(24),
-  note: z.string().max(1000).default(''),
+  /** 省略すると、すでにあるメモを残す */
+  note: z.string().max(1000).optional(),
 });
+
+/** 自分のその他雑務の時間。hours=0 なら削除 */
+export const miscLogUpsertSchema = z.object({ work_date: date, hours: z.number().min(0).max(24) });
 
 export const taskTemplateSchema = z.object({
   name: z.string().min(1).max(200),
