@@ -18,6 +18,7 @@ import {
   taskMoveSchema,
   taskUpdateSchema,
   type Milestone,
+  type NoProjectGantt,
   type Project,
   type ProjectDetail,
   type TaskWorkDay,
@@ -152,6 +153,23 @@ export function projectRoutes(db: DB) {
       `${PROJECT_SELECT} ${closed ? '' : "WHERE p.status <> 'closed'"} ORDER BY p.start_date IS NULL, p.start_date, p.id`,
     );
     return c.json(projects.map(loadDetail));
+  });
+
+  /** マイガント用: ある人が担当する、プロジェクトに属さないタスク */
+  app.get('/gantt/no-project', (c) => {
+    const assignee = Number(c.req.query('assignee_id'));
+    const body: NoProjectGantt = {
+      tasks: all<Task>(db, `${TASK_SELECT} WHERE t.milestone_id IS NULL AND t.assignee_id = ? ORDER BY t.id`, assignee),
+      work_days: all<TaskWorkDay>(
+        db,
+        `SELECT w.task_id, w.work_date, SUM(w.hours) AS hours FROM work_logs w
+         JOIN tasks t ON t.id = w.task_id
+         WHERE t.milestone_id IS NULL AND t.assignee_id = ?
+         GROUP BY w.task_id, w.work_date ORDER BY w.task_id, w.work_date`,
+        assignee,
+      ),
+    };
+    return c.json(body);
   });
 
   app.put('/projects/:id', async (c) => {

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { compareBaseline, type BaselineDetail, type ProjectDetail, type RescheduleInput, type RescheduleResult, type SchedulePlan, type Task } from '@kanbankun/shared';
 import { api, ApiErr, get } from '../api.ts';
 import { BaselineControls } from './BaselineControls.tsx';
-import { GanttChart, type GanttChartProps } from './GanttChart.tsx';
+import { GanttChart, NO_PROJECT_ID, type GanttChartProps } from './GanttChart.tsx';
 import { ReschedulePanel, UndoBar } from './ReschedulePanel.tsx';
 import { ShiftRangeDialog } from './ShiftRangeDialog.tsx';
 
@@ -23,7 +23,17 @@ interface Undo {
   input: RescheduleInput;
 }
 
-type Props = Omit<GanttChartProps, 'draft' | 'comparison' | 'onDragPlan' | 'onTaskMenu'>;
+type Props = Omit<GanttChartProps, 'draft' | 'comparison' | 'onDragPlan' | 'onTaskMenu'> & {
+  /** まとめてずらすボタンと計画との比較を出す（マイガントでは出さない） */
+  projectTools?: boolean;
+};
+
+/** 日程を保存する。プロジェクトなしのタスクは後続がなく、動くのは1件だけなので、タスクの更新として保存する */
+async function saveSchedule(projectId: number, input: RescheduleInput): Promise<RescheduleResult> {
+  if (projectId !== NO_PROJECT_ID) return api('POST', `/projects/${projectId}/reschedule`, input);
+  const { id, ...body } = input.tasks[0]!;
+  return { tasks: [await api<Task>('PUT', `/tasks/${id}`, body)], milestones: [] };
+}
 
 /** 変更案を、確定で送る形にする */
 function toInput(project: ProjectDetail, plan: SchedulePlan): RescheduleInput {
@@ -36,7 +46,7 @@ function toInput(project: ProjectDetail, plan: SchedulePlan): RescheduleInput {
 }
 
 /** ガントチャートと、その操作（後続の連動・まとめてずらす・元に戻す・計画との比較） */
-export function GanttSection({ projects, allProjects, ...chart }: Props) {
+export function GanttSection({ projects, allProjects, projectTools = true, ...chart }: Props) {
   const { overrides } = chart;
   const [draftState, setDraft] = useState<Draft | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
@@ -46,7 +56,7 @@ export function GanttSection({ projects, allProjects, ...chart }: Props) {
   const [onlyChanged, setOnlyChanged] = useState(false);
 
   // まとめてずらすボタンと計画との比較は、プロジェクトが1つに決まっているときだけ使える
-  const target = allProjects.length === 1 ? allProjects[0]! : null;
+  const target = projectTools && allProjects.length === 1 ? allProjects[0]! : null;
   // プロジェクトの絞り込みを変えて見えなくなった変更案は、出さない
   const draft = draftState && allProjects.some((p) => p.id === draftState.project.id) ? draftState : null;
   const plan = useMemo(
@@ -57,13 +67,13 @@ export function GanttSection({ projects, allProjects, ...chart }: Props) {
   // ---- 保存と、元に戻す ----
   const save = useMutation({
     mutationFn: ({ project, plan }: { project: ProjectDetail; plan: SchedulePlan }) =>
-      api<RescheduleResult>('POST', `/projects/${project.id}/reschedule`, toInput(project, plan)),
+      saveSchedule(project.id, toInput(project, plan)),
     onSuccess: (r, { project, plan }) => {
       setDraft(null);
       setUndo({
         projectId: project.id,
         input: {
-          tasks: plan.tasks.map((c, i) => ({ ...r.tasks[i]!, ...c.before })),
+          tasks: plan.tasks.map((c, i) => ({ id: c.id, version: r.tasks[i]!.version, ...c.before })),
           milestones: plan.milestones.map((c, i) => ({ ...r.milestones[i]!, due_date: c.before })),
         },
       });
@@ -72,7 +82,7 @@ export function GanttSection({ projects, allProjects, ...chart }: Props) {
     onError: (e) => e instanceof ApiErr && e.isConflict && setDraft(null),
   });
   const revert = useMutation({
-    mutationFn: (u: Undo) => api('POST', `/projects/${u.projectId}/reschedule`, u.input),
+    mutationFn: (u: Undo) => saveSchedule(u.projectId, u.input),
     onSettled: () => setUndo(null),
   });
 
@@ -116,28 +126,30 @@ export function GanttSection({ projects, allProjects, ...chart }: Props) {
 
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          className="btn btn-sm"
-          disabled={!target || !!draft}
-          title={target ? undefined : 'プロジェクトを1つ選ぶと使えます（タスクの右クリックからも使えます）'}
-          onClick={() => target && setRange({ project: target })}
-        >
-          まとめてずらす
-        </button>
-        {target ? (
-          <BaselineControls
-            key={target.id}
-            projectId={target.id}
-            value={base ? baselineId : null}
-            onChange={setBaselineId}
-            onlyChanged={onlyChanged}
-            onOnlyChanged={setOnlyChanged}
-          />
-        ) : (
-          <span className="text-xs text-slate-500">プロジェクトを1つ選ぶと、まとめてずらす・計画との比較が使えます</span>
-        )}
-      </div>
+      {projectTools && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button
+            className="btn btn-sm"
+            disabled={!target || !!draft}
+            title={target ? undefined : 'プロジェクトを1つ選ぶと使えます（タスクの右クリックからも使えます）'}
+            onClick={() => target && setRange({ project: target })}
+          >
+            まとめてずらす
+          </button>
+          {target ? (
+            <BaselineControls
+              key={target.id}
+              projectId={target.id}
+              value={base ? baselineId : null}
+              onChange={setBaselineId}
+              onlyChanged={onlyChanged}
+              onOnlyChanged={setOnlyChanged}
+            />
+          ) : (
+            <span className="text-xs text-slate-500">プロジェクトを1つ選ぶと、まとめてずらす・計画との比較が使えます</span>
+          )}
+        </div>
+      )}
 
       <GanttChart
         {...chart}
@@ -146,7 +158,8 @@ export function GanttSection({ projects, allProjects, ...chart }: Props) {
         draft={plan}
         comparison={comparison}
         onDragPlan={propose}
-        onTaskMenu={(task, x, y) => setMenu({ task, x, y })}
+        // プロジェクトなしのタスクには「以降」がないので、メニューを出さない
+        onTaskMenu={(task, x, y) => projectOf(task) && setMenu({ task, x, y })}
       />
 
       {/* 帯に隠れる一番下の行まで、画面を送れるようにする */}

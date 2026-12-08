@@ -56,9 +56,12 @@ type Row =
   /** note: 行の右端に出す補足（プロジェクト別では担当者、グループ別ではプロジェクト名） */
   | { type: 'task'; t: Task; note: string };
 
-/** 行の並べ方。プロジェクト → マイルストーン → タスク / グループ → 担当者 → タスク */
-export type GanttGroupBy = 'project' | 'group';
-export const GANTT_GROUP_BY_LABELS: Record<GanttGroupBy, string> = { project: 'プロジェクト別', group: 'グループ別' };
+/** 行の並べ方。プロジェクト → マイルストーン → タスク / グループ → 担当者 → タスク / タスクだけを日付順（マイガント） */
+export type GanttGroupBy = 'project' | 'group' | 'date';
+export const GANTT_GROUP_BY_LABELS: Record<GanttGroupBy, string> = { project: 'プロジェクト別', group: 'グループ別', date: '日付順' };
+
+/** プロジェクトなしのタスクをまとめた、仮のプロジェクトの ID（マイガントで使う。DB にはない） */
+export const NO_PROJECT_ID = 0;
 
 export interface GanttChartProps {
   projects: ProjectDetail[];
@@ -187,13 +190,17 @@ export function GanttChart({
     const userName = (id: number | null) => userList.find((u) => u.id === id)?.name ?? '';
     if (groupBy === 'group') return buildGroupRows(projects, userList, groups.data ?? [], collapsed);
     const out: Row[] = [];
+    if (groupBy === 'date') {
+      for (const it of taskItems(projects).sort(byDate)) out.push({ type: 'task', t: it.t, note: it.project });
+      return out;
+    }
     for (const p of projects) {
       if (showProjectRows) {
         out.push({ type: 'project', p });
         if (collapsed.has(`p${p.id}`)) continue;
       }
       for (const m of p.milestones) {
-        out.push({ type: 'milestone', p, m });
+        if (p.id !== NO_PROJECT_ID) out.push({ type: 'milestone', p, m });
         if (collapsed.has(`m${m.id}`)) continue;
         for (const t of m.tasks) out.push({ type: 'task', t, note: userName(t.assignee_id) });
       }
@@ -203,11 +210,13 @@ export function GanttChart({
 
   const { from, days, focus } = useMemo(() => {
     const dates: string[] = [];
+    // 日付順ではプロジェクトとマイルストーンの行を出さないので、タスクの日付だけで期間を決める
+    const tasksOnly = groupBy === 'date';
     for (const p of projects) {
-      if (p.start_date) dates.push(p.start_date);
-      if (p.end_date) dates.push(p.end_date);
+      if (p.start_date && !tasksOnly) dates.push(p.start_date);
+      if (p.end_date && !tasksOnly) dates.push(p.end_date);
       for (const m of p.milestones) {
-        if (m.due_date) dates.push(m.due_date);
+        if (m.due_date && !tasksOnly) dates.push(m.due_date);
         for (const t of m.tasks) {
           if (t.start_date) dates.push(t.start_date);
           if (t.due_date) dates.push(t.due_date);
@@ -228,7 +237,7 @@ export function GanttChart({
     if (zoom === 'month') from = `${from.slice(0, 7)}-01`;
     const to = addDays(last > today ? last : today, zoom === 'day' ? 14 : 45);
     return { from, days: eachDay(from, to), focus };
-  }, [projects, today, zoom, draft, comparison]);
+  }, [projects, groupBy, today, zoom, draft, comparison]);
 
   const axis = useMemo(
     () => buildAxis(days, hideNonWorkdays ? (d) => isWorkday(d, overrides) : () => true),
@@ -337,6 +346,9 @@ export function GanttChart({
   // ---- 描画 ----
   // 週の見出しは、休日を詰めて週の幅が狭くなったとき（年末年始など）に重ならないよう間引く
   let lastWeekLabelX = -Infinity;
+  // 最初の月が数日しか出ないときは、次の月の見出しと重なるので、月の名前を出さない
+  const secondMonth = cols.findIndex((d) => d.slice(0, 7) !== cols[0]!.slice(0, 7));
+  const hideFirstMonth = secondMonth > 0 && secondMonth * dw < 100;
   const header = (
     <svg width={W} height={HEADER_H} className="block">
       {cols.map((d, i) => {
@@ -365,9 +377,11 @@ export function GanttChart({
                     </text>
                   </>
                 ) : (
-                  <text x={i * dw + 4} y={17} className="fill-slate-700 text-[14px] font-semibold">
-                    {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
-                  </text>
+                  !(i === 0 && hideFirstMonth) && (
+                    <text x={i * dw + 4} y={17} className="fill-slate-700 text-[14px] font-semibold">
+                      {d.slice(0, 4)}年{Number(d.slice(5, 7))}月
+                    </text>
+                  )
                 )}
               </>
             )}
@@ -420,15 +434,19 @@ export function GanttChart({
                     >
                       {collapsed.has(key) ? '▸' : '▾'}
                     </button>
-                    <Link
-                      className="truncate text-blue-700 hover:underline"
-                      to={`/projects/${r.p.id}?view=gantt`}
-                      title={`${r.p.name}（このプロジェクトのガントを開く）`}
-                      // 変更案を確定していない間は、画面を移って失わないようにする
-                      onClick={(e) => draft && e.preventDefault()}
-                    >
-                      {r.p.name}
-                    </Link>
+                    {r.p.id === NO_PROJECT_ID ? (
+                      <span className="truncate">{r.p.name}</span>
+                    ) : (
+                      <Link
+                        className="truncate text-blue-700 hover:underline"
+                        to={`/projects/${r.p.id}?view=gantt`}
+                        title={`${r.p.name}（このプロジェクトのガントを開く）`}
+                        // 変更案を確定していない間は、画面を移って失わないようにする
+                        onClick={(e) => draft && e.preventDefault()}
+                      >
+                        {r.p.name}
+                      </Link>
+                    )}
                     {/* 名前の右の空いたところでも畳める */}
                     <button className="flex-1 self-stretch" tabIndex={-1} aria-hidden onClick={() => toggle(key)} />
                   </div>
@@ -465,7 +483,7 @@ export function GanttChart({
                 <button
                   key={`t${t.id}`}
                   className="flex w-full items-center gap-1.5 px-2 text-left text-sm hover:bg-slate-50"
-                  style={{ height: ROW_H, paddingLeft: showProjectRows || groupBy === 'group' ? 44 : 32 }}
+                  style={{ height: ROW_H, paddingLeft: groupBy === 'date' ? 12 : showProjectRows || groupBy === 'group' ? 44 : 32 }}
                   onClick={() => !draft && onOpenTask(t)}
                   onContextMenu={(e) => onContextMenu(e, t)}
                   title={t.name}
@@ -688,13 +706,24 @@ export function GanttChart({
   );
 }
 
+interface TaskItem {
+  t: Task;
+  project: string;
+}
+const taskItems = (projects: ProjectDetail[]): TaskItem[] => projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks.map((t) => ({ t, project: p.name }))));
+/** 開始日（なければ期限）の早い順。日付のないタスクは最後 */
+const byDate = (a: TaskItem, b: TaskItem) =>
+  (a.t.start_date ?? a.t.due_date ?? '9999').localeCompare(b.t.start_date ?? b.t.due_date ?? '9999') ||
+  (a.t.due_date ?? '9999').localeCompare(b.t.due_date ?? '9999') ||
+  a.t.id - b.t.id;
+
 /**
  * グループ別の行。グループ（並び順どおり → グループなし → 未割当）→ 担当者（名前順）→ タスク（開始日順）。
  * グループは担当者の今の所属で決める。
  */
 function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[], collapsed: Set<string>): Row[] {
   const userById = new Map(users.map((u) => [u.id, u]));
-  const items = projects.flatMap((p) => p.milestones.flatMap((m) => m.tasks.map((t) => ({ t, project: p.name }))));
+  const items = taskItems(projects);
   const byGroup = new Map<string, Map<number, typeof items>>();
   const unassigned: typeof items = [];
   for (const it of items) {
@@ -708,10 +737,6 @@ function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[
     byGroup.set(gk, people);
     people.set(u.id, [...(people.get(u.id) ?? []), it]);
   }
-  const byDate = (a: (typeof items)[number], b: (typeof items)[number]) =>
-    (a.t.start_date ?? a.t.due_date ?? '9999').localeCompare(b.t.start_date ?? b.t.due_date ?? '9999') ||
-    (a.t.due_date ?? '9999').localeCompare(b.t.due_date ?? '9999') ||
-    a.t.id - b.t.id;
 
   const out: Row[] = [];
   const pushTasks = (list: typeof items) => {

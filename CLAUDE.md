@@ -50,6 +50,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **依存関係:** 終了→開始。同じプロジェクト内のタスク同士だけで、循環はサーバー側で拒否する（`wouldCreateCycle`）。日程が依存に反する場合（後続の開始日が先行の期限以前）は警告を出すだけで、保存は止めない。
 - **マイルストーンの期日超え:** マイルストーンは期日（`due_date`）だけを持ち、開始日はない。前のマイルストーンの時期から始まるタスクは問題にしない。未完了のタスクの期限（なければ開始日）が、属するマイルストーンの期日より後なら警告する（shared の `exceedsMilestone` / `milestoneOverruns`）。依存関係と同じく、警告だけで保存は止めない。警告はガント画面とプロジェクト詳細の `ScheduleWarnings` と、一覧の「期日超え」の印で出す。
 - **日程の連動:** ガントの日付変更は `components/GanttSection.tsx` が受け持つ（`GanttChart` は描画とドラッグだけ）。変更案（`SchedulePlan`）は shared の `reschedule.ts` で作る。後続は同じ **稼働日数** だけずらし、休日には置かず、完了したタスクは動かさない。後続の計算には絞り込み前の `allProjects` を使う（見えていない後続も動かすため）。保存は `POST /api/projects/:id/reschedule` で一括し、1件でも version が合わなければ全部やめる。元に戻すのも同じ API。
+- **マイガント:** `pages/MyGanttPage.tsx`（`/my-gantt`）。全体ガントと同じ `GanttSection` を使う。プロジェクトなしのタスクは `GET /api/gantt/no-project` で取り、仮のプロジェクト（`NO_PROJECT_ID` = 0、DB にはない）の形にして渡す。その日程の保存だけは `reschedule` ではなく `PUT /api/tasks/:id`。
 - **計画の保存（ベースライン）:** `schedule_baselines` と、その時点の日付の控え `schedule_baseline_tasks` / `schedule_baseline_milestones`。今の日程との比較は、画面側で shared の `compareBaseline` を使って計算する。
 - **テンプレート:** `templates` テーブルを共有する、別々の2つの仕組みがある。
   - `kind='task'`（単体のタスク雛形）: `routes/templates.ts`、`/api/templates/tasks`。

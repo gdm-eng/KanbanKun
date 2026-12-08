@@ -38,6 +38,21 @@ beforeEach(async () => {
 });
 
 describe('プロジェクトに属さないタスク', () => {
+  it('マイガント用に、ある人が担当する分だけを実績と一緒に返す', async () => {
+    const me = (await call('GET', '/api/me')).body.id;
+    const mine = (await call('POST', '/api/tasks', { name: '自分の単発', assignee_id: me, start_date: today, due_date: today })).body;
+    await call('POST', '/api/tasks', { name: '未割当の単発' });
+    const pj = (await call('GET', `/api/tasks?q=PJ`)).body[0];
+    await call('PUT', `/api/tasks/${pj.id}`, { assignee_id: me, version: pj.version });
+    await call('PUT', '/api/worklogs', { task_id: mine.id, work_date: today, hours: 2 });
+    await call('PUT', '/api/worklogs', { task_id: pj.id, work_date: today, hours: 1 });
+
+    const r = await call('GET', `/api/gantt/no-project?assignee_id=${me}`);
+    expect(r.status).toBe(200);
+    expect(r.body.tasks.map((t: { name: string }) => t.name)).toEqual(['自分の単発']);
+    expect(r.body.work_days).toEqual([{ task_id: mine.id, work_date: today, hours: 2 }]);
+  });
+
   it('作成でき、一覧・カンバンに「プロジェクトなし」として出る', async () => {
     const r = await call('POST', '/api/tasks', { name: '単発の作業', estimate_h: 2, due_date: addDays(today, -1) });
     expect(r.status).toBe(201);

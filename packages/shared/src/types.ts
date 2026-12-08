@@ -134,6 +134,12 @@ export interface ProjectDetail extends Project {
   work_days: TaskWorkDay[];
 }
 
+/** マイガント用: プロジェクトに属さないタスクと、その実績 */
+export interface NoProjectGantt {
+  tasks: Task[];
+  work_days: TaskWorkDay[];
+}
+
 export interface TaskWorkDay {
   task_id: number;
   work_date: string;

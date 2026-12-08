@@ -22,7 +22,7 @@ export function GroupsPage() {
     <div className="max-w-2xl">
       <h1 className="mb-3 text-lg font-bold">グループ</h1>
       <p className="mb-3 text-sm text-slate-600">
-        メンバーの所属（課・チームなど）です。1人が1つのグループに入ります。所属は「ユーザー」画面で設定します。カンバン・ガントでグループごとに分けて表示したり、絞り込んだりできます。使わなくなったグループは「無効」にすると選択肢から消えます。
+        メンバーの所属（課・チームなど）です。1人が1つのグループに入ります。所属は「ユーザー」画面で設定します。カンバン・ガント一覧でグループごとに分けて表示したり、絞り込んだりできます。使わなくなったグループは「無効」にすると選択肢から消えます。
       </p>
       <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
         <input type="color" className="h-9 w-12 rounded border border-slate-300" value={color} onChange={(e) => setColor(e.target.value)} aria-label="色" />

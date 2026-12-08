@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NO_GROUP_LABEL, type ProjectDetail, type Task, type User } from '@kanbankun/shared';
-import { get, useCalendar, useGroups, useUsers } from '../api.ts';
+import { NO_GROUP_LABEL, UNASSIGNED_LABEL, type ProjectDetail, type Task, type User } from '@kanbankun/shared';
+import { get, useCalendar, useGroups, useMe, useUsers } from '../api.ts';
 import {
   ScheduleWarnings,
   GANTT_GROUP_BY_LABELS,
@@ -17,14 +17,18 @@ import { GanttSection } from '../components/GanttSection.tsx';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { Loading } from '../components/ui.tsx';
 
+const GROUP_BYS = ['project', 'group'] as const;
+
 /** 全プロジェクトの俯瞰ガント */
 export function GanttPage() {
   const [includeClosed, setIncludeClosed] = useState(false);
   const [zoom, setZoom] = useState<Zoom>('week');
   const [hideNonWorkdays, setHideNonWorkdays] = useHideNonWorkdays();
   const [projectId, setProjectId] = useState('');
-  const [groupBy, setGroupBy] = useGanttGroupBy();
+  const [groupBy, setGroupBy] = useGanttGroupBy('ganttGroupBy', GROUP_BYS);
   const [groupId, setGroupId] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const me = useMe();
   const users = useUsers();
   const groups = useGroups();
   const q = useQuery({
@@ -35,32 +39,37 @@ export function GanttPage() {
   const [editing, setEditing] = useState<Task | null>(null);
 
   const selected = (q.data ?? []).filter((p) => !projectId || p.id === Number(projectId));
-  const projects = filterByGroup(selected, groupId, users.data ?? []);
+  // グループは担当者の今の所属で決める（'none' はグループなし・未割当）
+  const groupOf = new Map((users.data ?? []).map((u: User) => [u.id, u.group_id]));
+  const matches = (t: Task) => {
+    const g = t.assignee_id === null ? null : (groupOf.get(t.assignee_id) ?? null);
+    return (
+      (!groupId || (groupId === 'none' ? g === null : g === Number(groupId))) &&
+      (!assigneeId || (assigneeId === 'none' ? t.assignee_id === null : t.assignee_id === Number(assigneeId)))
+    );
+  };
+  const projects = groupId || assigneeId ? filterTasks(selected, matches) : selected;
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold">ガントチャート</h1>
+        <h1 className="text-lg font-bold">ガント一覧</h1>
         <select className="input w-auto" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">全プロジェクト</option>
           {q.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select className="input w-auto" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} aria-label="担当者">
+          <option value="">全担当者</option>
+          {me.data && <option value={me.data.id}>自分</option>}
+          <option value="none">{UNASSIGNED_LABEL}</option>
+          {users.data?.filter((u) => u.active && u.id !== me.data?.id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
         <select className="input w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
           <option value="">全グループ</option>
           <option value="none">{NO_GROUP_LABEL}（未割当を含む）</option>
           {groups.data?.filter((g) => g.active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
-        <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
-          {(Object.keys(GANTT_GROUP_BY_LABELS) as GanttGroupBy[]).map((g) => (
-            <button
-              key={g}
-              className={`px-3 py-1 text-sm ${groupBy === g ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
-              onClick={() => setGroupBy(g)}
-            >
-              {GANTT_GROUP_BY_LABELS[g]}
-            </button>
-          ))}
-        </div>
+        <GroupBySwitch options={GROUP_BYS} value={groupBy} onChange={setGroupBy} />
         <label className="flex items-center gap-1 text-sm text-slate-600">
           <input type="checkbox" checked={includeClosed} onChange={(e) => setIncludeClosed(e.target.checked)} /> 完了したものも表示
         </label>
@@ -82,17 +91,8 @@ export function GanttPage() {
   );
 }
 
-/**
- * 担当者の所属グループでタスクを絞る（'none' はグループなし・未割当）。
- * 絞り込んだときは、タスクの残らないマイルストーン・プロジェクトも隠す。
- */
-function filterByGroup(projects: ProjectDetail[], groupId: string, users: User[]): ProjectDetail[] {
-  if (!groupId) return projects;
-  const groupOf = new Map(users.map((u) => [u.id, u.group_id]));
-  const match = (t: Task) => {
-    const g = t.assignee_id === null ? null : (groupOf.get(t.assignee_id) ?? null);
-    return groupId === 'none' ? g === null : g === Number(groupId);
-  };
+/** 条件に合うタスクだけにする。タスクの残らないマイルストーン・プロジェクトも隠す */
+export function filterTasks(projects: ProjectDetail[], match: (t: Task) => boolean): ProjectDetail[] {
   return projects
     .map((p) => ({
       ...p,
@@ -101,26 +101,37 @@ function filterByGroup(projects: ProjectDetail[], groupId: string, users: User[]
     .filter((p) => p.milestones.length > 0);
 }
 
-const GROUP_BY_KEY = 'ganttGroupBy';
-
-/** ガントの行の並べ方。ブラウザに覚えておく */
-function useGanttGroupBy() {
-  const [v, setV] = useState<GanttGroupBy>(() => {
+/** ガントの行の並べ方。ブラウザに覚えておく（覚えていなければ options の先頭） */
+export function useGanttGroupBy<T extends GanttGroupBy>(key: string, options: readonly [T, ...T[]]) {
+  const [v, setV] = useState<T>(() => {
     try {
-      return localStorage.getItem(GROUP_BY_KEY) === 'group' ? 'group' : 'project';
+      const saved = localStorage.getItem(key);
+      return options.find((o) => o === saved) ?? options[0];
     } catch {
-      return 'project';
+      return options[0];
     }
   });
-  const change = (x: GanttGroupBy) => {
+  const change = (x: T) => {
     setV(x);
     try {
-      localStorage.setItem(GROUP_BY_KEY, x);
+      localStorage.setItem(key, x);
     } catch {
       /* 保存できなくても動作に影響しない */
     }
   };
   return [v, change] as const;
+}
+
+export function GroupBySwitch<T extends GanttGroupBy>({ options, value, onChange }: { options: readonly T[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+      {options.map((g) => (
+        <button key={g} className={`px-3 py-1 text-sm ${value === g ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`} onClick={() => onChange(g)}>
+          {GANTT_GROUP_BY_LABELS[g]}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function GanttLegend() {
