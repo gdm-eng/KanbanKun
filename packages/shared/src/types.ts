@@ -184,6 +184,9 @@ export interface WorkLog {
   user_id: number;
   user_name?: string;
   task_name?: string;
+  task_status?: TaskStatus;
+  task_progress?: number;
+  task_version?: number;
   project_id?: number | null;
   project_name?: string | null;
   work_date: string;

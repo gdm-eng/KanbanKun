@@ -4,7 +4,7 @@ import type { AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
 import { notFound, parse } from '../errors.ts';
 
-const SELECT = `SELECT w.*, u.name AS user_name, t.name AS task_name, p.id AS project_id, p.name AS project_name
+const SELECT = `SELECT w.*, u.name AS user_name, t.name AS task_name, t.status AS task_status, t.progress AS task_progress, t.version AS task_version, p.id AS project_id, p.name AS project_name
   FROM work_logs w
   JOIN users u ON u.id = w.user_id
   JOIN tasks t ON t.id = w.task_id

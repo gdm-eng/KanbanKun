@@ -39,7 +39,7 @@ export function ProgressBar({ value, planned }: { value: number | null; planned?
   );
 }
 
-const STATUS_COLORS: Record<TaskStatus, string> = {
+export const STATUS_COLORS: Record<TaskStatus, string> = {
   todo: 'bg-slate-100 text-slate-700',
   doing: 'bg-blue-100 text-blue-800',
   hold: 'bg-amber-100 text-amber-800',

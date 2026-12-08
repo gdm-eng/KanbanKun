@@ -77,7 +77,7 @@ describe('プロジェクトに属さないタスク', () => {
     const moved = await call('POST', `/api/tasks/${t.id}/kanban-move`, { status: 'doing', prev_id: null, next_id: pjTaskId, version: t.version });
     expect(moved.body).toMatchObject({ status: 'doing' });
     const log = await call('PUT', '/api/worklogs', { task_id: t.id, work_date: today, hours: 1.5 });
-    expect(log.body).toMatchObject({ task_name: '単発', project_id: null });
+    expect(log.body).toMatchObject({ task_name: '単発', task_status: 'doing', task_progress: 0, project_id: null });
 
     const res = await app.request('/api/export/worklogs.xlsx', { headers: { Authorization: ADMIN } });
     const wb = new ExcelJS.Workbook();
