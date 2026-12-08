@@ -70,6 +70,39 @@ describe('その他雑務の時間', () => {
     expect((await call('GET', '/projects')).body[0].actual_h).toBe(3);
   });
 
+  it('業務区分別の工数（期間指定）は、予定を期間に割り振り、実績と雑務を足す', async () => {
+    const { p, t } = await project(); // 日付なしのタスク A に、monday に管理者が 3h
+    const cat = (await call('POST', '/categories', { name: '設計' })).body;
+    const m = (await call('POST', `/projects/${p.id}/milestones`, { name: 'M2' })).body;
+    const add = async (body: object) => (await call('POST', `/milestones/${m.id}/tasks`, body)).body;
+    const g = (await call('POST', '/groups', { name: '開発課' })).body;
+    const taro = (await call('POST', '/users', { login_id: 'taro', name: '太郎', password: 'password1', group_id: g.id })).body;
+    // 月〜金の5稼働日で 20h → 月・火の分は 8h
+    const b = await add({ name: 'B', category_id: cat.id, assignee_id: taro.id, start_date: monday, due_date: addDays(monday, 4), estimate_h: 20 });
+    await add({ name: '期間外', category_id: cat.id, start_date: addDays(monday, 2), due_date: addDays(monday, 3), estimate_h: 5 });
+    await add({ name: '待ち', kind: 'wait', start_date: monday, due_date: monday });
+    await call('PUT', '/worklogs', { task_id: b.id, work_date: monday, hours: 2 }, 'taro:password1');
+    await call('PUT', '/worklogs', { task_id: t.id, work_date: addDays(monday, 2), hours: 7 });
+    await put(monday, 1);
+    await put(monday, 0.5, 'taro:password1');
+    await put(addDays(monday, -1), 8);
+    const { version } = (await call('GET', `/projects/${p.id}`)).body;
+    expect((await call('PUT', `/projects/${p.id}`, { version, status: 'closed' })).status).toBe(200);
+
+    const load = async (query = '') => {
+      const { status, body } = await call('GET', `/dashboard/category-hours?from=${monday}&to=${addDays(monday, 1)}${query}`);
+      expect(status).toBe(200);
+      return [...body.categories.map((c: { name: string | null; estimate_h: number; actual_h: number; task_count: number }) => [c.name, c.estimate_h, c.actual_h, c.task_count]), body.misc_h];
+    };
+    expect(await load()).toEqual([['設計', 8, 2, 1], [null, 0, 3, 1], 1.5]);
+    expect(await load(`&group_id=${g.id}`)).toEqual([['設計', 8, 2, 1], 0.5]);
+    expect(await load('&group_id=none')).toEqual([[null, 0, 3, 1], 1]);
+    // ダッシュボード本体は全期間の雑務
+    expect((await call('GET', '/dashboard')).body.misc_h).toBe(9.5);
+    expect((await call('GET', `/dashboard?group_id=${g.id}`)).body.misc_h).toBe(0.5);
+    expect((await call('GET', `/dashboard?project_id=${p.id}`)).body.misc_h).toBe(0);
+  });
+
   it('Excel の実績工数に、行と列を足す。プロジェクトで絞り込んだときは出さない', async () => {
     const { p } = await project();
     await put(monday, 1);

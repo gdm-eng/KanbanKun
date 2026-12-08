@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addWorkdays, countWorkdays, isWorkday, startOfWeek, type OverrideType } from './calendar.ts';
+import { addMonths, addWorkdays, countWorkdays, isWorkday, startOfWeek, type OverrideType } from './calendar.ts';
+
+describe('addMonths', () => {
+  it('ずらした月の1日を返す。年もまたぐ', () => {
+    expect(addMonths('2026-12-31', 0)).toBe('2026-12-01');
+    expect(addMonths('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addMonths('2027-01-15', -1)).toBe('2026-12-01');
+  });
+});
 
 describe('isWorkday', () => {
   it('土日は休み、平日は稼働', () => {

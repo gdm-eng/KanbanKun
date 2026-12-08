@@ -241,7 +241,9 @@ export interface TemplateDetail {
   dependencies: { from: string; to: string }[];
 }
 
-export interface DashboardData {
+/** 業務区分別の工数 */
+export interface CategoryHours {
+  /** category_id が null は区分なし */
   categories: {
     category_id: number | null;
     name: string | null;
@@ -250,6 +252,12 @@ export interface DashboardData {
     estimate_h: number;
     actual_h: number;
   }[];
+  /** その他雑務の実績（予定とタスクはない） */
+  misc_h: number;
+}
+
+/** categories と misc_h は全期間の合計。月ごとは /dashboard/category-hours */
+export interface DashboardData extends CategoryHours {
   upcoming_milestones: {
     id: number;
     name: string;

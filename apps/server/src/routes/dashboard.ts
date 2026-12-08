@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, startOfWeek, UNASSIGNED_LABEL, type DashboardData, type DashboardGroup } from '@kanbankun/shared';
+import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, spreadEstimate, startOfWeek, UNASSIGNED_LABEL, type CategoryHours, type DashboardData, type DashboardGroup } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, type DB } from '../db.ts';
 import { calendarOverrides, queryTasks, today } from '../repo.ts';
@@ -11,6 +11,17 @@ import { calendarOverrides, queryTasks, today } from '../repo.ts';
  */
 export function dashboardRoutes(db: DB) {
   const app = new Hono<AuthEnv>();
+
+  /** 期間中のその他雑務の合計。グループは記録した人の所属で見る */
+  const miscHours = (from: string, to: string, groupId: string | undefined) =>
+    get<{ h: number }>(
+      db,
+      `SELECT COALESCE(SUM(w.hours), 0) AS h FROM misc_logs w JOIN users wu ON wu.id = w.user_id
+       WHERE w.work_date >= ? AND w.work_date <= ? ${!groupId ? '' : groupId === 'none' ? 'AND wu.group_id IS NULL' : 'AND wu.group_id = ?'}`,
+      from,
+      to,
+      ...(groupId && groupId !== 'none' ? [Number(groupId)] : []),
+    )!.h;
 
   app.get('/dashboard', (c) => {
     const projectId = c.req.query('project_id');
@@ -78,16 +89,7 @@ export function dashboardRoutes(db: DB) {
     )!.h;
 
     // その他雑務はプロジェクトに結び付かないので、全体を見るときだけ含める
-    const misc = projectId
-      ? 0
-      : get<{ h: number }>(
-          db,
-          `SELECT COALESCE(SUM(w.hours), 0) AS h FROM misc_logs w JOIN users wu ON wu.id = w.user_id
-           WHERE w.work_date >= ? AND w.work_date <= ? AND ${groupCond('wu')}`,
-          weekStart,
-          addDays(weekStart, 6),
-          ...gp,
-        )!.h;
+    const misc = projectId ? 0 : miscHours(weekStart, addDays(weekStart, 6), groupId);
 
     const projectIds = groupId
       ? all<{ id: number }>(
@@ -100,12 +102,66 @@ export function dashboardRoutes(db: DB) {
 
     const data: DashboardData = {
       categories,
+      misc_h: projectId ? 0 : miscHours('', '9999-12-31', groupId),
       upcoming_milestones: upcoming,
       overdue_tasks: overdue,
       week_actual_h: week + misc,
       week_misc_h: misc,
       groups: groupSummary(db, scope, sp, now, weekStart),
       project_ids: projectIds,
+    };
+    return c.json(data);
+  });
+
+  /**
+   * 期間を区切った業務区分別の工数（?from=&to=&group_id=）。完了したプロジェクトの分も含む。
+   * 予定は、負荷と同じく予定工数を開始日〜期限の稼働日に割り振った、期間内の分。実績は期間内に記録された分。
+   * タスク数は、日程が期間にかかるか、期間内に実績のあるタスク。グループは、予定は担当者、実績は記録した人の所属で見る。
+   */
+  app.get('/dashboard/category-hours', (c) => {
+    const { from = '', to = '9999-12-31', group_id: groupId } = c.req.query();
+    const overrides = calendarOverrides(db);
+    const byCategory = new Map<number | null, { tasks: Set<number>; estimate_h: number; actual_h: number }>();
+    const row = (categoryId: number | null) => {
+      let r = byCategory.get(categoryId);
+      if (!r) byCategory.set(categoryId, (r = { tasks: new Set(), estimate_h: 0, actual_h: 0 }));
+      return r;
+    };
+
+    for (const t of queryTasks(db, { kind: 'work', include_closed: '1', group_id: groupId })) {
+      const start = t.start_date ?? t.due_date;
+      const due = t.due_date ?? t.start_date;
+      if (!start || !due || start > to || due < from) continue;
+      const r = row(t.category_id);
+      r.tasks.add(t.id);
+      for (const [d, h] of spreadEstimate(t, overrides)) if (d >= from && d <= to) r.estimate_h += h;
+    }
+
+    const cond = !groupId ? '' : groupId === 'none' ? 'AND wu.group_id IS NULL' : 'AND wu.group_id = ?';
+    const params = [from, to, ...(groupId && groupId !== 'none' ? [Number(groupId)] : [])];
+    const logs = all<{ task_id: number; category_id: number | null; h: number }>(
+      db,
+      `SELECT w.task_id, t.category_id, SUM(w.hours) AS h
+       FROM work_logs w JOIN users wu ON wu.id = w.user_id JOIN tasks t ON t.id = w.task_id
+       WHERE w.work_date >= ? AND w.work_date <= ? ${cond} GROUP BY w.task_id`,
+      ...params,
+    );
+    for (const l of logs) {
+      const r = row(l.category_id);
+      r.tasks.add(l.task_id);
+      r.actual_h += l.h;
+    }
+
+    const masters: { id: number | null; name: string | null; color: string | null }[] = [
+      ...all<{ id: number; name: string; color: string }>(db, 'SELECT id, name, color FROM categories ORDER BY sort_order, id'),
+      { id: null, name: null, color: null },
+    ];
+    const data: CategoryHours = {
+      categories: masters.flatMap(({ id, name, color }) => {
+        const r = byCategory.get(id);
+        return r ? [{ category_id: id, name, color, task_count: r.tasks.size, estimate_h: r.estimate_h, actual_h: r.actual_h }] : [];
+      }),
+      misc_h: miscHours(from, to, groupId),
     };
     return c.json(data);
   });

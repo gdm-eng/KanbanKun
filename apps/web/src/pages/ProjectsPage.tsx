@@ -111,7 +111,7 @@ export function ProjectsPage() {
       )}
       {dashboard.data && (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <CategoryHours data={dashboard.data} />
+          <CategoryHours data={dashboard.data} groupId={groupId} />
           <div className="space-y-4">
             <UpcomingMilestones data={dashboard.data} />
             <OverdueTasks data={dashboard.data} />

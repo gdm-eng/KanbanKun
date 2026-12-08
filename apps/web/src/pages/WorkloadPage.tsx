@@ -6,6 +6,7 @@ import {
   NO_GROUP_LABEL,
   NO_PROJECT_LABEL,
   UNASSIGNED_LABEL,
+  addMonths,
   computeWorkload,
   makeBuckets,
   startOfWeek,
@@ -323,12 +324,4 @@ export function WorkloadPage() {
       )}
     </div>
   );
-}
-
-/** 月初の日付を n か月ずらす */
-function addMonths(d: string, n: number) {
-  const y = Number(d.slice(0, 4));
-  const m = Number(d.slice(5, 7)) - 1 + n;
-  const t = new Date(Date.UTC(y, m, 1));
-  return t.toISOString().slice(0, 10);
 }

@@ -119,6 +119,11 @@ export function startOfWeek(s: string): string {
   return addDays(s, dow === 0 ? -6 : 1 - dow);
 }
 
+/** n か月ずらした月の1日 */
+export function addMonths(s: string, n: number): string {
+  return formatDate(Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1 + n, 1));
+}
+
 export function todayString(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
