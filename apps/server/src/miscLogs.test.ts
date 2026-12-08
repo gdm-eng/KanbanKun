@@ -97,10 +97,6 @@ describe('その他雑務の時間', () => {
     expect(await load()).toEqual([['設計', 8, 2, 1], [null, 0, 3, 1], 1.5]);
     expect(await load(`&group_id=${g.id}`)).toEqual([['設計', 8, 2, 1], 0.5]);
     expect(await load('&group_id=none')).toEqual([[null, 0, 3, 1], 1]);
-    // ダッシュボード本体は全期間の雑務
-    expect((await call('GET', '/dashboard')).body.misc_h).toBe(9.5);
-    expect((await call('GET', `/dashboard?group_id=${g.id}`)).body.misc_h).toBe(0.5);
-    expect((await call('GET', `/dashboard?project_id=${p.id}`)).body.misc_h).toBe(0);
   });
 
   it('Excel の実績工数に、行と列を足す。プロジェクトで絞り込んだときは出さない', async () => {

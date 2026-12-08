@@ -171,7 +171,7 @@ export function CategoryHours({ data, groupId }: { data: DashboardData; groupId:
           ))}
         </div>
       </div>
-      {period === 'all' ? <HoursTable data={data} note={`完了以外のプロジェクトの作業タスクと、${MISC_LABEL}の合計です。実績は記録された全期間の分です。`} /> : <MonthHours from={addMonths(todayString(), period === 'this' ? 0 : -1)} groupId={groupId} />}
+      {period === 'all' ? <HoursTable data={data} note={`完了以外のプロジェクトの作業タスクのみ。実績は記録された全期間の合計です。${MISC_LABEL}は「今月」「先月」に出ます。`} /> : <MonthHours from={addMonths(todayString(), period === 'this' ? 0 : -1)} groupId={groupId} />}
     </section>
   );
 }
@@ -192,9 +192,9 @@ function MonthHours({ from, groupId }: { from: string; groupId: string }) {
   );
 }
 
-/** 業務区分別の予定・実績工数。表に横棒を添える（値は文字でも出す）。最後の行はその他雑務（予定とタスクはない） */
-function HoursTable({ data, note }: { data: CategoryHoursData; note: string }) {
-  const max = Math.max(1, data.misc_h, ...data.categories.flatMap((c) => [c.estimate_h, c.actual_h]));
+/** 業務区分別の予定・実績工数。表に横棒を添える（値は文字でも出す）。misc_h があれば、最後の行にその他雑務を出す（予定とタスクはない） */
+function HoursTable({ data, note }: { data: Pick<CategoryHoursData, 'categories'> & Partial<CategoryHoursData>; note: string }) {
+  const max = Math.max(1, data.misc_h ?? 0, ...data.categories.flatMap((c) => [c.estimate_h, c.actual_h]));
   const bar = (h: number, color: string, label: string) => (
     <div className="flex h-2.5 items-center" title={`${label} ${fmtH(h)}`}>
       <div className="h-1.5 rounded-r" style={{ width: `${(h / max) * 100}%`, minWidth: h > 0 ? 2 : 0, background: color }} />
@@ -230,13 +230,16 @@ function HoursTable({ data, note }: { data: CategoryHoursData; note: string }) {
                 <td className="td text-right tabular-nums">{c.task_count}</td>
               </tr>
             ))}
-            <tr>
-              <td className="td text-xs whitespace-nowrap text-slate-600">{MISC_LABEL}</td>
-              <td className="td py-1">{bar(data.misc_h, VIZ.series2, '実績')}</td>
-              <td className="td text-right text-slate-400">—</td>
-              <td className="td text-right tabular-nums">{fmtH(data.misc_h)}</td>
-              <td className="td text-right text-slate-400">—</td>
-            </tr>
+            {data.misc_h !== undefined && (
+              <tr>
+                <td className="td text-xs whitespace-nowrap text-slate-600">{MISC_LABEL}</td>
+                <td className="td py-1">{bar(data.misc_h, VIZ.series2, '実績')}</td>
+                <td className="td text-right text-slate-400">—</td>
+                <td className="td text-right tabular-nums">{fmtH(data.misc_h)}</td>
+                <td className="td text-right text-slate-400">—</td>
+              </tr>
+            )}
+            {data.misc_h === undefined && data.categories.length === 0 && <tr><td className="td text-center text-slate-400" colSpan={5}>作業タスクがありません</td></tr>}
           </tbody>
         </table>
       </div>

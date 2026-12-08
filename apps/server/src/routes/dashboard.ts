@@ -102,7 +102,6 @@ export function dashboardRoutes(db: DB) {
 
     const data: DashboardData = {
       categories,
-      misc_h: projectId ? 0 : miscHours('', '9999-12-31', groupId),
       upcoming_milestones: upcoming,
       overdue_tasks: overdue,
       week_actual_h: week + misc,
