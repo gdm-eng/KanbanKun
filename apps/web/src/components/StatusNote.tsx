@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { clearBlue, parseStatusNote, wrapBlue } from '@kanbankun/shared';
 import { fmtDate } from './ui.tsx';
 
@@ -27,10 +27,17 @@ export function StatusNoteDate({ at }: { at: string | null }) {
 
 /**
  * 進捗状況の説明の入力欄。選んだ部分を青字（[[ ]] で囲む）にするボタンと、青字をすべて戻すボタン付き。
- * 下に表示の見本を出す。
+ * 下に表示の見本を出す。autoFocus なら、開いたときに文章の末尾から書き始められるようにする。
  */
-export function StatusNoteEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function StatusNoteEditor({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+  }, [autoFocus]);
   const markBlue = () => {
     const el = ref.current;
     if (!el) return;

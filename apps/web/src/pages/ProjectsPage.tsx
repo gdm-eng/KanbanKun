@@ -225,7 +225,7 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2">
-            <Field label="名前"><input className="input" value={f.name} onChange={set('name')} required autoFocus /></Field>
+            <Field label="名前"><input className="input" value={f.name} onChange={set('name')} required autoFocus={!project} /></Field>
           </div>
           <Field label="区分">
             <ProjectCategorySelect value={f.category_id} onChange={(v) => setF((s) => ({ ...s, category_id: v }))} current={project?.category_id} options={projectCategories.data} />
@@ -242,7 +242,8 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
         </div>
         <Field label="説明"><textarea className="input min-h-20" value={f.description} onChange={set('description')} /></Field>
         <Field label="進捗状況（今どうなっているか）">
-          <StatusNoteEditor value={f.status_note} onChange={(v) => setF((s) => ({ ...s, status_note: v }))} />
+          {/* 編集でいちばんよく書き換えるので、ここから始める（新規作成は名前から） */}
+          <StatusNoteEditor autoFocus={!!project} value={f.status_note} onChange={(v) => setF((s) => ({ ...s, status_note: v }))} />
         </Field>
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={save.isPending}>保存</button>
