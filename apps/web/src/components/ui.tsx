@@ -88,3 +88,6 @@ export function fmtDate(d: string | null | undefined) {
   if (!d) return '—';
   return d.slice(5).replace('-', '/');
 }
+
+/** 文字を選択している途中か。押すと画面を移る行で、文字をコピーしようとしたときに移らないようにする */
+export const isSelectingText = () => !!window.getSelection()?.toString();

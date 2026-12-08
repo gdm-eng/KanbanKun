@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Link } from 'react-router';
 import {
   addDays,
   dayOfWeek,
@@ -410,10 +411,27 @@ export function GanttChart({
               if (r.type === 'project') {
                 const key = `p${r.p.id}`;
                 return (
-                  <button key={key} className="flex w-full items-center gap-1 bg-slate-100 px-2 text-left text-sm font-bold" style={{ height: ROW_H }} onClick={() => toggle(key)}>
-                    <span className="w-4 text-slate-500">{collapsed.has(key) ? '▸' : '▾'}</span>
-                    <span className="truncate">{r.p.name}</span>
-                  </button>
+                  <div key={key} className="flex w-full items-center bg-slate-100 px-2 text-sm font-bold" style={{ height: ROW_H }}>
+                    <button
+                      className="mr-1 w-4 shrink-0 self-stretch text-left text-slate-500 hover:text-slate-900"
+                      aria-label={`${r.p.name} を${collapsed.has(key) ? '開く' : '畳む'}`}
+                      aria-expanded={!collapsed.has(key)}
+                      onClick={() => toggle(key)}
+                    >
+                      {collapsed.has(key) ? '▸' : '▾'}
+                    </button>
+                    <Link
+                      className="truncate text-blue-700 hover:underline"
+                      to={`/projects/${r.p.id}?view=gantt`}
+                      title={`${r.p.name}（このプロジェクトのガントを開く）`}
+                      // 変更案を確定していない間は、画面を移って失わないようにする
+                      onClick={(e) => draft && e.preventDefault()}
+                    >
+                      {r.p.name}
+                    </Link>
+                    {/* 名前の右の空いたところでも畳める */}
+                    <button className="flex-1 self-stretch" tabIndex={-1} aria-hidden onClick={() => toggle(key)} />
+                  </div>
                 );
               }
               if (r.type === 'group' || r.type === 'person') {

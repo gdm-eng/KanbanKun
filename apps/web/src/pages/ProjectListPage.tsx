@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, todayString, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
 import { get, useProjectCategories } from '../api.ts';
-import { CategoryChip, fmtDate, fmtH, Loading, ProgressBar } from '../components/ui.tsx';
+import { CategoryChip, fmtDate, fmtH, isSelectingText, Loading, ProgressBar } from '../components/ui.tsx';
 import { ScheduleDiff } from '../components/Dashboard.tsx';
 import { FromTemplateDialog, ProjectDialog } from './ProjectsPage.tsx';
 import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
@@ -55,6 +55,7 @@ const DEFAULT_STATUSES: ProjectStatus[] = ['active', 'on_hold'];
 
 export function ProjectListPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
+  const navigate = useNavigate();
   // 絞り込み・並べ替えは URL に持つ（その状態のまま共有できるように）
   const [search, setSearch] = useSearchParams();
   const update = (k: string, v: string | null) => {
@@ -139,7 +140,7 @@ export function ProjectListPage() {
       <Loading q={projects} />
       {projects.data && (
         <>
-          <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　行を押すと編集、名前を押すと詳細を開きます。見出しを押すと並べ替えます</p>
+          <p className="mb-2 text-xs text-slate-500">{rows.length}件 / 全{total}件　行を押すとプロジェクトを開きます。進捗状況を押すと編集、見出しを押すと並べ替えます</p>
           <div className="card overflow-x-auto">
             <table className="w-full min-w-[1400px]">
               <thead>
@@ -162,25 +163,53 @@ export function ProjectListPage() {
               </thead>
               <tbody>
                 {rows.map((p) => (
-                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setEditing(p)}>
-                    <td className="td max-w-80">
+                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => !isSelectingText() && navigate(`/projects/${p.id}`)}>
+                    <td className="td min-w-44 max-w-80">
                       <Link className="font-medium text-blue-700 hover:underline" to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
                       {p.description && <div className="truncate text-xs text-slate-500" title={p.description}>{p.description}</div>}
+                      <div className="mt-1 flex gap-1">
+                        <Link className="btn btn-sm whitespace-nowrap" to={`/projects/${p.id}?view=list`} onClick={(e) => e.stopPropagation()}>一覧</Link>
+                        <Link className="btn btn-sm whitespace-nowrap" to={`/projects/${p.id}?view=gantt`} onClick={(e) => e.stopPropagation()}>ガント</Link>
+                      </div>
                     </td>
                     <td className="td whitespace-nowrap">
                       {p.category_name ? <CategoryChip name={p.category_name} color={p.category_color} /> : <span className="text-xs text-slate-400">—</span>}
                     </td>
                     <td className="td whitespace-nowrap">{PROJECT_STATUS_LABELS[p.status]}</td>
                     <td className="td"><NextMilestoneCell p={p} /></td>
-                    <td className="td min-w-64 max-w-md align-top text-sm">
-                      {p.status_note ? (
-                        <>
-                          <StatusNote note={p.status_note} className="line-clamp-4" />
-                          <StatusNoteDate at={p.status_note_updated_at} />
-                        </>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
+                    {/* ここだけは、行とは別に編集を開く */}
+                    <td
+                      className="td group min-w-64 max-w-md align-top text-sm hover:bg-blue-50"
+                      title="押すと編集します"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isSelectingText()) setEditing(p);
+                      }}
+                    >
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          {p.status_note ? (
+                            <>
+                              <StatusNote note={p.status_note} className="line-clamp-4" />
+                              <StatusNoteDate at={p.status_note_updated_at} />
+                            </>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </div>
+                        <button
+                          className="shrink-0 text-slate-300 group-hover:text-blue-700 focus-visible:text-blue-700"
+                          aria-label={`${p.name} の進捗状況を編集`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditing(p);
+                          }}
+                        >
+                          <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden>
+                            <path d="M2.5 13.5l.7-3L11 2.7l2.3 2.3-7.8 7.8z M9.5 4.2l2.3 2.3" />
+                          </svg>
+                        </button>
+                      </div>
                     </td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.start_date)}</td>
                     <td className="td whitespace-nowrap text-slate-600">{fmtDate(p.end_date)}</td>

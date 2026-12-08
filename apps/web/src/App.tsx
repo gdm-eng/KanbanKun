@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router';
 import { useMe } from './api.ts';
 import { apiUrl } from './basePath.ts';
+import { ProjectMenu } from './components/ProjectMenu.tsx';
 import { ProjectsPage } from './pages/ProjectsPage.tsx';
 import { ProjectDetailPage } from './pages/ProjectDetailPage.tsx';
 import { ProjectListPage } from './pages/ProjectListPage.tsx';
@@ -33,7 +34,10 @@ export function App() {
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-1 px-4 py-2">
           <span className="mr-4 font-bold text-white">Kanban君</span>
           <NavLink to="/" end className={navClass}>ダッシュボード</NavLink>
-          <NavLink to="/projects" className={navClass}>プロジェクト</NavLink>
+          <div className="flex items-center">
+            <NavLink to="/projects" className={navClass}>プロジェクト</NavLink>
+            <ProjectMenu />
+          </div>
           <NavLink to="/tasks" className={navClass}>タスク一覧</NavLink>
           <NavLink to="/gantt" className={navClass}>ガント</NavLink>
           <NavLink to="/kanban" className={navClass}>カンバン</NavLink>

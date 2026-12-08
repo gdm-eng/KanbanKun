@@ -60,6 +60,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **区分のマスタ:** 「業務区分」（`categories`、タスクの分類）と「プロジェクト区分」（`project_categories`、`projects.category_id`。開発・改造など）は別のテーブル。どちらも名前・色・並び順・有効の4項目で、API は `admin.ts` の `masterRoutes` で共通化し、登録画面も `CategoriesPage.tsx` の `MasterPage` を共有する。
 - **負荷ヒートマップ:** 画面側で shared の `computeWorkload` を使って計算する。予定工数を開始日〜期限の稼働日に均等に割り振り、週または月ごとに集計して、`daily_capacity_h × 稼働日数` と比べる。完了したタスク・プロジェクトも含める。実績は `GET /api/workload/actuals`（その他雑務は `task_id` が null）を `computeActuals` で同じ期間にまとめる。予定は担当者、実績は記録した人で数える。
 - **その他雑務:** タスクに結び付かない実績は `misc_logs`（人×日で1行）に持ち、`work_logs` とは別にする（`/api/misc-logs`、表示名は shared の `MISC_LABEL`）。今週の実績（`dashboard.ts`）と Excel の実績工数では足し合わせ、プロジェクトで絞り込んだときは含めない。業務区分別の工数では、月ごとの表（`/api/dashboard/category-hours`）の最後の行にだけ出す。全期間の表は完了したプロジェクトが抜けるので、増え続ける雑務は並べない。月ごとの予定は、負荷と同じ `spreadEstimate` で割り振る。
+- **プロジェクトを開く:** 詳細は `/projects/:id`。`?view=list|gantt` で表示を指定でき、なければ前に使った表示（ブラウザに保存）。上のメニューの ▾（`components/ProjectMenu.tsx`）で詳細から別の詳細へ直接移れるので、詳細の中身は `key={id}` で作り直す。最近開いたものは `recentProjects.ts`。
 - **使い方ページ:** `pages/HelpPage.tsx`（`/help`）に、画面の操作をボタン名とともに書いている。操作やボタン名を変えたら、ここも直す。ページ内の目次は `<a href="#...">` ではなく `Link` を使う（`<base>` があるとトップへ移ってしまうため）。
 
 ### ビルドの注意点

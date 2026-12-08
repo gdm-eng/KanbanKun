@@ -15,13 +15,14 @@ import {
   type TemplateSummary,
 } from '@kanbankun/shared';
 import { api, dateOrNull, get, numOrNull, useGroups, useProjectCategories } from '../api.ts';
-import { CategoryChip, Field, fmtDate, fmtH, Loading, Modal, ProgressBar } from '../components/ui.tsx';
+import { CategoryChip, Field, fmtDate, fmtH, isSelectingText, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { StatusNoteEditor } from '../components/StatusNote.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';
 import { CategoryHours, GroupStatus, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
 
 export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
+  const navigate = useNavigate();
   // グループの絞り込みは URL に持つ（その状態のまま共有できるように）
   const [search, setSearch] = useSearchParams();
   const groupId = search.get('group_id') ?? '';
@@ -84,9 +85,9 @@ export function ProjectsPage() {
             </thead>
             <tbody>
               {rows.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
+                <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => !isSelectingText() && navigate(`/projects/${p.id}`)}>
                   <td className="td font-medium">
-                    <Link className="text-blue-700 hover:underline" to={`/projects/${p.id}`}>{p.name}</Link>
+                    <Link className="text-blue-700 hover:underline" to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.name}</Link>
                     {p.category_name && <span className="ml-2 font-normal"><CategoryChip name={p.category_name} color={p.category_color} /></span>}
                   </td>
                   <td className="td">{PROJECT_STATUS_LABELS[p.status]}</td>

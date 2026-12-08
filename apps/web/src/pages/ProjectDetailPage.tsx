@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { PROJECT_STATUS_LABELS, todayString, type Milestone, type ProjectDetail, type Task, type TemplateSummary } from '@kanbankun/shared';
 import { api, dateOrNull, get, useCalendar } from '../api.ts';
@@ -11,9 +11,26 @@ import { TaskDialog } from '../components/TaskDialog.tsx';
 import { CategoryChip, Field, fmtDate, Loading, Modal, ProgressBar } from '../components/ui.tsx';
 import { ProjectDialog } from './ProjectsPage.tsx';
 import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
+import { rememberProject } from '../recentProjects.ts';
+
+type View = 'list' | 'gantt';
+
+/** 前に使った表示。URL に ?view= がないときに使う */
+function storedView(): View {
+  try {
+    return localStorage.getItem('projectView') === 'gantt' ? 'gantt' : 'list';
+  } catch {
+    return 'list';
+  }
+}
 
 export function ProjectDetailPage() {
   const id = Number(useParams().id);
+  // 上のメニューから別のプロジェクトへ直接移ったときに、開いていたダイアログなどを持ち越さない
+  return <ProjectDetailView key={id} id={id} />;
+}
+
+function ProjectDetailView({ id }: { id: number }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['project', id], queryFn: () => get<ProjectDetail>(`/projects/${id}`) });
   const [editing, setEditing] = useState(false);
@@ -21,25 +38,31 @@ export function ProjectDetailPage() {
   const [taskDialog, setTaskDialog] = useState<{ task?: Task; milestoneId?: number } | null>(null);
   const [taskSetFor, setTaskSetFor] = useState<Milestone | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
-  const [view, setView] = useState<'list' | 'gantt'>(() => {
-    try {
-      return localStorage.getItem('projectView') === 'gantt' ? 'gantt' : 'list';
-    } catch {
-      return 'list';
-    }
-  });
+  // 一覧かガントかは URL の ?view= で指定できる（プロジェクト一覧やガント画面から、直接開くため）
+  const [search, setSearch] = useSearchParams();
+  const viewParam = search.get('view');
+  const [initialView] = useState(storedView);
+  const view: View = viewParam === 'list' || viewParam === 'gantt' ? viewParam : initialView;
   const [zoom, setZoom] = useState<Zoom>('day');
   const [hideNonWorkdays, setHideNonWorkdays] = useHideNonWorkdays();
   const cal = useCalendar();
   const remove = useMutation({ mutationFn: () => api('DELETE', `/projects/${id}`), onSuccess: () => navigate('/') });
-  const changeView = (v: 'list' | 'gantt') => {
-    setView(v);
+  const changeView = (v: View) => {
+    const next = new URLSearchParams(search);
+    next.set('view', v);
+    setSearch(next, { replace: true });
+  };
+  useEffect(() => {
     try {
-      localStorage.setItem('projectView', v);
+      localStorage.setItem('projectView', view);
     } catch {
       /* 保存できなくても動作に影響しない */
     }
-  };
+  }, [view]);
+  const loadedId = q.data?.id;
+  useEffect(() => {
+    if (loadedId !== undefined) rememberProject(loadedId);
+  }, [loadedId]);
 
   if (!q.data) return <Loading q={q} />;
   const p = q.data;
