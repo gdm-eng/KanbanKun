@@ -88,10 +88,10 @@ export function MyWeekPage() {
             {rows.size === 0 && (
               <tr><td className="td text-center text-slate-400" colSpan={9}>担当している未完了の作業タスクがありません</td></tr>
             )}
-            <tr className="bg-amber-50/60">
+            <tr>
               <td className="td">{MISC_LABEL}</td>
               {days.map((d) => (
-                <td key={d} className="td p-1">
+                <td key={d} className={`td p-1 ${dayOfWeek(d) % 6 === 0 ? 'bg-slate-50' : ''}`}>
                   <HourCell key={`${d}|${miscMap.get(d) ?? ''}`} path="/misc-logs" label={MISC_LABEL} date={d} saved={miscMap.get(d)} />
                 </td>
               ))}
