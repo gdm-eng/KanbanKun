@@ -14,6 +14,7 @@ import {
   plannedProgress,
   projectCreateSchema,
   projectUpdateSchema,
+  taskCopySchema,
   taskCreateSchema,
   taskMoveSchema,
   taskUpdateSchema,
@@ -258,6 +259,30 @@ export function projectRoutes(db: DB) {
   app.post('/tasks', async (c) => {
     const input = normalizeTask(parse(taskCreateSchema, await c.req.json()));
     const id = insert(db, 'tasks', { ...input, milestone_id: null, updated_by: c.get('user').id });
+    return c.json(getTask(id), 201);
+  });
+
+  /** タスクをコピーする。元と同じマイルストーン（プロジェクトなしならプロジェクトなし）の、元の直後に置く */
+  app.post('/tasks/:id/copy', async (c) => {
+    const srcId = Number(c.req.param('id'));
+    const { copy_dependencies, ...input } = parse(taskCopySchema, await c.req.json());
+    const id = tx(db, () => {
+      const src = get<{ milestone_id: number | null; sort_order: number }>(db, 'SELECT milestone_id, sort_order FROM tasks WHERE id = ?', srcId);
+      if (!src) throw notFound('タスク');
+      let sort = 0;
+      if (src.milestone_id !== null) {
+        // 並び順だけの変更なので version は進めない
+        run(db, 'UPDATE tasks SET sort_order = sort_order + 1 WHERE milestone_id = ? AND sort_order > ?', src.milestone_id, src.sort_order);
+        sort = src.sort_order + 1;
+      }
+      const id = insert(db, 'tasks', { ...normalizeTask(input), sort_order: sort, milestone_id: src.milestone_id, updated_by: c.get('user').id });
+      if (copy_dependencies && src.milestone_id !== null) {
+        // 元と同じ先行・後続につなぐだけなので、循環は生じない
+        run(db, 'INSERT INTO task_dependencies (predecessor_id, successor_id) SELECT predecessor_id, ? FROM task_dependencies WHERE successor_id = ?', id, srcId);
+        run(db, 'INSERT INTO task_dependencies (predecessor_id, successor_id) SELECT ?, successor_id FROM task_dependencies WHERE predecessor_id = ?', id, srcId);
+      }
+      return id;
+    });
     return c.json(getTask(id), 201);
   });
 

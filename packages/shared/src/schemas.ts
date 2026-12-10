@@ -122,6 +122,8 @@ const taskFields = {
   sort_order: z.number().int().optional(),
 };
 export const taskCreateSchema = z.object(taskFields);
+/** タスクのコピー。所属は元のタスクと同じで、並びは元の直後。copy_dependencies なら先行・後続も写す */
+export const taskCopySchema = taskCreateSchema.omit({ sort_order: true }).extend({ copy_dependencies: z.boolean().default(true) });
 // 更新は送られた項目だけ変える（デフォルト値で上書きしない）
 export const taskUpdateSchema = z.object({
   name: taskFields.name.optional(),

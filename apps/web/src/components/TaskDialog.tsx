@@ -31,27 +31,53 @@ interface Props {
   onClose: () => void;
 }
 
-export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus, onClose }: Props) {
+export function TaskDialog(props: Props) {
+  // 「コピー」を押したら、元のタスクの内容を写した追加画面に切り替える
+  const [copyFrom, setCopyFrom] = useState<Task>();
+  if (copyFrom) return <TaskForm key="copy" copyFrom={copyFrom} onClose={props.onClose} />;
+  return <TaskForm {...props} onCopy={setCopyFrom} />;
+}
+
+interface FormProps extends Props {
+  /** コピー元。あればその内容を写した新しいタスクを作る */
+  copyFrom?: Task;
+  onCopy?: (task: Task) => void;
+}
+
+function TaskForm({ task, copyFrom, milestoneId, defaultAssigneeId, defaultStatus, onClose, onCopy }: FormProps) {
   const users = useUsers();
   const categories = useCategories();
   const templates = useTaskTemplates();
 
-  const [f, setF] = useState({
-    name: task?.name ?? '',
-    description: task?.description ?? '',
-    kind: (task?.kind ?? 'work') as TaskKind,
-    waiting_for: task?.waiting_for ?? '',
-    category_id: task?.category_id?.toString() ?? '',
+  // コピーでは、状態・進捗は写さず未着手・0% から始める（実績工数も写さない）
+  const src = task ?? copyFrom;
+  const initial = {
+    name: src?.name ?? '',
+    description: src?.description ?? '',
+    kind: (src?.kind ?? 'work') as TaskKind,
+    waiting_for: src?.waiting_for ?? '',
+    category_id: src?.category_id?.toString() ?? '',
     status: (task?.status ?? defaultStatus ?? 'todo') as TaskStatus,
-    assignee_id: (task ? task.assignee_id : defaultAssigneeId)?.toString() ?? '',
-    start_date: task?.start_date ?? '',
-    due_date: task?.due_date ?? '',
+    assignee_id: (src ? src.assignee_id : defaultAssigneeId)?.toString() ?? '',
+    start_date: src?.start_date ?? '',
+    due_date: src?.due_date ?? '',
     progress: task?.progress?.toString() ?? '0',
-    estimate_h: task?.estimate_h?.toString() ?? '',
+    estimate_h: src?.estimate_h?.toString() ?? '',
+  };
+  const [f, setF] = useState(initial);
+  const [copyDeps, setCopyDeps] = useState(true);
+  const copyDepInfo = useQuery({
+    queryKey: ['dependencies', copyFrom?.id],
+    queryFn: () => get<TaskDependencyInfo>(`/tasks/${copyFrom!.id}/dependencies`),
+    enabled: copyFrom !== undefined && copyFrom.milestone_id !== null,
   });
+  const copyDepNames = copyDepInfo.data
+    ? [...copyDepInfo.data.predecessors.map((t) => `先行: ${t.name}`), ...copyDepInfo.data.successors.map((t) => `後続: ${t.name}`)]
+    : [];
   // プロジェクトに属さないタスク（新規・既存とも）は、所属するマイルストーンを選べる。
   // 依存関係が壊れないよう、プロジェクトに属するタスクをここで外へ出すことはしない。
-  const canPickOwner = task ? task.milestone_id === null : milestoneId === undefined;
+  // コピーは元と同じ所属に作る。
+  const canPickOwner = copyFrom ? false : task ? task.milestone_id === null : milestoneId === undefined;
   const [ownerProject, setOwnerProject] = useState('');
   const [ownerMilestone, setOwnerMilestone] = useState('');
   const projects = useQuery({
@@ -96,6 +122,7 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
 
   const save = useMutation({
     mutationFn: () => {
+      if (copyFrom) return api('POST', `/tasks/${copyFrom.id}/copy`, { ...body(), copy_dependencies: copyDeps });
       const owner = canPickOwner && ownerMilestone ? Number(ownerMilestone) : undefined;
       if (task) return api('PUT', `/tasks/${task.id}`, { ...body(), ...(owner ? { milestone_id: owner } : {}), version: task.version });
       const target = milestoneId ?? owner;
@@ -108,7 +135,7 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
   const isWait = f.kind === 'wait';
 
   return (
-    <Modal title={task ? 'タスクを編集' : 'タスクを追加'} onClose={onClose} wide>
+    <Modal title={task ? 'タスクを編集' : copyFrom ? 'タスクをコピー' : 'タスクを追加'} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -116,7 +143,25 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
         }}
         className="space-y-3"
       >
-        {!task && (templates.data?.length ?? 0) > 0 && (
+        {copyFrom && (
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            <p>
+              「{copyFrom.name}」の内容を写しています。
+              {copyFrom.milestone_id === null
+                ? `${NO_PROJECT_LABEL}のタスクとして作ります。`
+                : '同じマイルストーンの、元のタスクのすぐ後に作ります。'}
+              実績工数は写しません。
+            </p>
+            {copyDepNames.length > 0 && (
+              <label className="mt-1 flex items-center gap-2">
+                <input type="checkbox" checked={copyDeps} onChange={(e) => setCopyDeps(e.target.checked)} />
+                依存関係も写す（{copyDepNames.join('、')}）
+              </label>
+            )}
+          </div>
+        )}
+
+        {!task && !copyFrom && (templates.data?.length ?? 0) > 0 && (
           <Field label="雛形から入力">
             <select className="input" defaultValue="" onChange={(e) => applyTemplate(e.target.value)}>
               <option value="">（選択すると下の項目に入ります）</option>
@@ -183,7 +228,7 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
           <Field label={isWait ? '担当者（フォローする人）' : '担当者'}>
             <select className="input" value={f.assignee_id} onChange={set('assignee_id')}>
               <option value="">未割当</option>
-              {users.data?.filter((u) => u.active || u.id === (task ? task.assignee_id : defaultAssigneeId)).map((u) => (
+              {users.data?.filter((u) => u.active || u.id === (src ? src.assignee_id : defaultAssigneeId)).map((u) => (
                 <option key={u.id} value={u.id}>{u.name}</option>
               ))}
             </select>
@@ -191,7 +236,7 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
           <Field label="業務区分">
             <select className="input" value={f.category_id} onChange={set('category_id')}>
               <option value="">なし</option>
-              {categories.data?.filter((c) => c.active || c.id === task?.category_id).map((c) => (
+              {categories.data?.filter((c) => c.active || c.id === src?.category_id).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -228,10 +273,22 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
         <div className="flex items-center gap-2 pt-1">
           <button className="btn btn-primary" disabled={save.isPending}>保存</button>
           <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          {task && onCopy && (
+            <button
+              type="button"
+              className="btn ml-auto"
+              onClick={() => {
+                const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((k) => initial[k] !== f[k]);
+                if (!dirty || confirm('変更はまだ保存されていません。変更を捨てて、保存済みの内容をコピーしますか？')) onCopy(task);
+              }}
+            >
+              コピー
+            </button>
+          )}
           {task && (
             <button
               type="button"
-              className="btn btn-danger ml-auto"
+              className={`btn btn-danger ${onCopy ? '' : 'ml-auto'}`}
               onClick={() => confirm(`タスク「${task.name}」を削除します。実績工数の記録も消えます。よろしいですか？`) && remove.mutate()}
             >
               削除
