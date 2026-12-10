@@ -36,6 +36,9 @@ function Ops({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** ソースコードの置き場所。AGPL により、使う人がソースを入手できるようにする（改造版を置くときは書き換える） */
+const SOURCE_URL = 'https://github.com/gdm-eng/KanbanKun';
+
 const SECTIONS: Section[] = [
   {
     id: 'start',
@@ -353,6 +356,10 @@ export function HelpPage() {
               {s.body}
             </section>
           ))}
+          <p className="px-1 text-xs text-slate-500">
+            Kanban君 は、GNU Affero General Public License v3.0 またはそれ以降のバージョンで公開しているフリーソフトウェアです。ソースコード:{' '}
+            <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline">{SOURCE_URL}</a>
+          </p>
         </div>
       </div>
     </div>

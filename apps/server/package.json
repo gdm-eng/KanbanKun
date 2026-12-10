@@ -1,7 +1,7 @@
 {
   "name": "@kanbankun/server",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

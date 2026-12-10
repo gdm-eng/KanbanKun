@@ -46,6 +46,7 @@ writeFileSync(
     {
       name: 'kanbankun',
       private: true,
+      license: rootPkg.license,
       type: 'module',
       engines: rootPkg.engines,
       scripts: { start: 'node apps/server/dist/index.js' },
