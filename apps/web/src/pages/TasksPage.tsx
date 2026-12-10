@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { isOverdue, NO_GROUP_LABEL, NO_PROJECT_LABEL, todayString, UNASSIGNED_LABEL, type Group, type TaskRow, type User } from '@kanbankun/shared';
+import { compareLoginId, isOverdue, NO_GROUP_LABEL, NO_PROJECT_LABEL, todayString, UNASSIGNED_LABEL, type Group, type TaskRow, type User } from '@kanbankun/shared';
 import { get, useGroups, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { exportUrl } from '../components/ExportDialog.tsx';
@@ -43,14 +43,10 @@ interface Section {
 
 /**
  * タスクを区切りごとに分ける（区切りの中は一覧の並び＝期限順のまま）。
- * グループ: グループの並び順 → グループなし → 未割当。担当者: グループの並び順 → 名前順、最後に未割当。
+ * グループ: グループの並び順 → グループなし → 未割当。担当者: ログイン ID 順、最後に未割当。
  */
 function buildSections(mode: SectionMode, tasks: TaskRow[], users: User[], groups: Group[]): Section[] {
   if (mode === 'none') return [{ key: 'all', label: '', tasks }];
-  const groupIndex = (id: number | null) => {
-    const i = groups.findIndex((g) => g.id === id);
-    return i < 0 ? groups.length : i;
-  };
   const byKey = new Map<string, TaskRow[]>();
   const keyOf = (t: TaskRow) =>
     t.assignee_id === null ? 'u' : mode === 'person' ? `p${t.assignee_id}` : t.assignee_group_id === null ? 'g0' : `g${t.assignee_group_id}`;
@@ -61,7 +57,7 @@ function buildSections(mode: SectionMode, tasks: TaskRow[], users: User[], group
     heads = [...groups.map((g) => ({ key: `g${g.id}`, label: g.name, color: g.color })), { key: 'g0', label: NO_GROUP_LABEL }];
   } else {
     heads = [...users]
-      .sort((a, b) => groupIndex(a.group_id) - groupIndex(b.group_id) || a.name.localeCompare(b.name, 'ja'))
+      .sort(compareLoginId)
       .map((u) => {
         const g = groups.find((x) => x.id === u.group_id);
         return { key: `p${u.id}`, label: u.name, sub: g?.name ?? NO_GROUP_LABEL, color: g?.color };

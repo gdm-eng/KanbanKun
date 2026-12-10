@@ -12,7 +12,7 @@ type UserRow = Parameters<typeof toUser>[0];
 function listUsers(db: DB): User[] {
   return all<UserRow>(
     db,
-    'SELECT id, login_id, name, is_admin, daily_capacity_h, active, group_id FROM users ORDER BY active DESC, name',
+    'SELECT id, login_id, name, is_admin, daily_capacity_h, active, group_id FROM users ORDER BY active DESC, login_id',
   ).map(toUser);
 }
 

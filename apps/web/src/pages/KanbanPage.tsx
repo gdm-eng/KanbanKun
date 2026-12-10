@@ -18,6 +18,7 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addDays,
+  compareLoginId,
   isOverdue,
   NO_GROUP_LABEL,
   NO_PROJECT_LABEL,
@@ -29,7 +30,7 @@ import {
   type TaskStatus,
   type User,
 } from '@kanbankun/shared';
-import { api, get, useGroups, useUsers } from '../api.ts';
+import { api, get, useGroups, useMe, useUsers } from '../api.ts';
 import { TaskDialog } from '../components/TaskDialog.tsx';
 import { TaskFilterBar, useTaskFilters } from '../components/TaskFilters.tsx';
 import { CategoryChip, fmtDate, Loading, WaitBadge } from '../components/ui.tsx';
@@ -86,9 +87,10 @@ function useLaneMode() {
   const [mode, setMode] = useState<LaneMode>(() => {
     try {
       const v = localStorage.getItem(LANE_KEY);
-      return v === 'group' || v === 'person' ? v : 'none';
+      // まだ選んでいなければ、担当者ごとに出す
+      return v === 'none' || v === 'group' ? v : 'person';
     } catch {
-      return 'none';
+      return 'person';
     }
   });
   const change = (v: LaneMode) => {
@@ -165,6 +167,7 @@ export function KanbanPage() {
   const tasks = useQuery({ queryKey: key, queryFn: () => get<TaskRow[]>(`/tasks?${q}`) });
   const users = useUsers();
   const groups = useGroups();
+  const me = useMe();
   const [laneMode, setLaneMode] = useLaneMode();
   // 担当者のレーンで、タスクのない人のレーンも出すか
   const [showEmpty, setShowEmpty] = useStoredFlag('kanbanShowEmptyLanes');
@@ -203,12 +206,8 @@ export function KanbanPage() {
   const byId = new Map(data.map((t) => [t.id, t]));
   const laneOf = (t: TaskRow) => laneKeyOf(laneMode, t);
 
-  // ---- レーン（タスクのあるものだけ。グループの並び順 → 名前の順） ----
+  // ---- レーン（タスクのあるものだけ。グループは並び順、担当者は自分をいちばん上にして、あとはログイン ID の順） ----
   const groupList = groups.data ?? [];
-  const groupIndex = (id: number | null) => {
-    const i = groupList.findIndex((g) => g.id === id);
-    return i < 0 ? groupList.length : i;
-  };
   const used = new Set(data.map(laneOf));
   let lanes: Lane[];
   if (laneMode === 'none') {
@@ -229,7 +228,7 @@ export function KanbanPage() {
       (!fGroup || (fGroup === 'none' ? u.group_id === null : fGroup === String(u.group_id)));
     const people = (users.data ?? [])
       .filter((u) => used.has(`p${u.id}`) || (showEmpty && matchesFilter(u)))
-      .sort((a, b) => groupIndex(a.group_id) - groupIndex(b.group_id) || a.name.localeCompare(b.name, 'ja'));
+      .sort((a, b) => Number(b.id === me.data?.id) - Number(a.id === me.data?.id) || compareLoginId(a, b));
     lanes = people.map((u) => {
       const g = groupList.find((x) => x.id === u.group_id);
       return { key: `p${u.id}`, label: u.name, sub: g?.name ?? NO_GROUP_LABEL, color: g?.color, assigneeId: u.id };

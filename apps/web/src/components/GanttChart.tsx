@@ -22,6 +22,7 @@ import {
   type Task,
   type TaskComparison,
   type User,
+  compareLoginId,
 } from '@kanbankun/shared';
 import { useCategories, useGroups, useUsers } from '../api.ts';
 import { fmtDate } from './ui.tsx';
@@ -721,7 +722,7 @@ const byDate = (a: TaskItem, b: TaskItem) =>
   a.t.id - b.t.id;
 
 /**
- * グループ別の行。グループ（並び順どおり → グループなし → 未割当）→ 担当者（名前順）→ タスク（開始日順）。
+ * グループ別の行。グループ（並び順どおり → グループなし → 未割当）→ 担当者（ログイン ID 順）→ タスク（開始日順）。
  * グループは担当者の今の所属で決める。
  */
 function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[], collapsed: Set<string>): Row[] {
@@ -755,7 +756,7 @@ function buildGroupRows(projects: ProjectDetail[], users: User[], groups: Group[
     const key = `G${h.key}`;
     out.push({ type: 'group', key, label: h.label, color: h.color, count: [...people.values()].reduce((n, l) => n + l.length, 0) });
     if (collapsed.has(key)) continue;
-    const sorted = [...people.entries()].sort(([a], [b]) => userById.get(a)!.name.localeCompare(userById.get(b)!.name, 'ja'));
+    const sorted = [...people.entries()].sort(([a], [b]) => compareLoginId(userById.get(a)!, userById.get(b)!));
     for (const [uid, list] of sorted) {
       const pk = `U${uid}`;
       out.push({ type: 'person', key: pk, label: userById.get(uid)!.name, count: list.length });

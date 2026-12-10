@@ -54,3 +54,14 @@ describe('ユーザーの削除', () => {
     expect((await call('GET', '/users')).body.map((x: { id: number }) => x.id)).toContain(u.id);
   });
 });
+
+describe('ユーザーの並び順', () => {
+  it('有効な人をログイン ID の順に並べ、無効にした人は最後にまとめる', async () => {
+    // 名前の順（あいうえお順）とは逆になるようにする
+    await call('POST', '/users', { login_id: 'c-user', name: 'あ', password: 'password1' });
+    const b = (await call('POST', '/users', { login_id: 'b-user', name: 'い', password: 'password1' })).body;
+    await call('POST', '/users', { login_id: 'a-user', name: 'う', password: 'password1' });
+    await call('PUT', `/users/${b.id}`, { active: false });
+    expect((await call('GET', '/users')).body.map((x: { login_id: string }) => x.login_id)).toEqual(['a-user', 'admin', 'c-user', 'b-user']);
+  });
+});

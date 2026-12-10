@@ -6,3 +6,4 @@ export * from './schemas.ts';
 export * from './statusNote.ts';
 export * from './types.ts';
 export * from './workload.ts';
+export * from './users.ts';
