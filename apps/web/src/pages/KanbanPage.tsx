@@ -343,8 +343,9 @@ export function KanbanPage() {
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">カンバン</h1>
         <button className="btn btn-primary btn-sm" onClick={() => setCreating({})}>＋ タスクを追加</button>
-        <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
-          <label className="mr-2 flex items-center gap-1" title="開始日（なければ期限）がこれより先の未着手タスクは表示しません。日付のないタスクは表示します">
+        {/* 狭いときは項目ごとに次の段へ回す（項目を縮めると、文字が1字ずつ縦に折り返して読めなくなる） */}
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm whitespace-nowrap text-slate-600">
+          <label className="flex shrink-0 items-center gap-1" title="開始日（なければ期限）がこれより先の未着手タスクは表示しません。日付のないタスクは表示します">
             未着手のタスク
             <select className="input w-auto py-0.5" value={todoDays} onChange={(e) => setTodoDays(Number(e.target.value))}>
               {DAYS_OPTIONS.map((d) => (
@@ -352,7 +353,7 @@ export function KanbanPage() {
               ))}
             </select>
           </label>
-          <label className="mr-2 flex items-center gap-1" title="これより前に完了したタスクは表示しません">
+          <label className="flex shrink-0 items-center gap-1" title="これより前に完了したタスクは表示しません">
             完了したタスク
             <select className="input w-auto py-0.5" value={doneDays} onChange={(e) => setDoneDays(Number(e.target.value))}>
               {DAYS_OPTIONS.map((d) => (
@@ -360,25 +361,27 @@ export function KanbanPage() {
               ))}
             </select>
           </label>
-          <label className="mr-2 flex items-center gap-1">
+          <label className="flex shrink-0 items-center gap-1">
             <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明を表示
           </label>
           {laneMode === 'person' && (
-            <label className="mr-2 flex items-center gap-1">
+            <label className="flex shrink-0 items-center gap-1">
               <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
             </label>
           )}
-          レーン
-          <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
-            {(Object.keys(LANE_MODE_LABELS) as LaneMode[]).map((m) => (
-              <button
-                key={m}
-                className={`px-3 py-1 text-sm ${laneMode === m ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
-                onClick={() => setLaneMode(m)}
-              >
-                {LANE_MODE_LABELS[m]}
-              </button>
-            ))}
+          <div className="flex shrink-0 items-center gap-2">
+            レーン
+            <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
+              {(Object.keys(LANE_MODE_LABELS) as LaneMode[]).map((m) => (
+                <button
+                  key={m}
+                  className={`px-3 py-1 text-sm ${laneMode === m ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
+                  onClick={() => setLaneMode(m)}
+                >
+                  {LANE_MODE_LABELS[m]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
