@@ -150,4 +150,3 @@ Copyright (C) 2026 Shu Wakabayashi
 [GNU Affero General Public License v3.0](LICENSE) またはそれ以降のバージョン（AGPL-3.0-or-later）で公開しています。
 
 - 社内で使う・改造するのは自由です。改造したものをネットワーク越しに使ってもらうときは、使う人がその改造版のソースコードを入手できるようにする必要があります（AGPL 第13条）。画面の「使い方」のいちばん下にソースコードへのリンクがあるので、改造版を置くときは `apps/web/src/pages/HelpPage.tsx` の `SOURCE_URL` を、改造版のソースの置き場所に書き換えてください。
-- 2026-12-08 (c579594) までのリリースは MIT License です。それらの配布物は、引き続き MIT License で使えます。
