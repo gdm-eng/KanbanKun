@@ -46,17 +46,17 @@ npm run pack
 
 ### サーバーに置いて起動する
 
-zip を好きな場所（例: `C:\apps\`）に展開し、展開したフォルダで:
+zip を好きな場所（例: `C:\apps\`）に展開します。zip の中は `kanbankun-<日付>-<コミット>` というフォルダ1つにまとまっているので、`C:\apps\kanbankun-20261210-09eaa36\` のようなフォルダができます。そのフォルダで:
 
 ```powershell
 node apps/server/dist/index.js
 ```
 
 `http://<サーバー名>:3000` で開けます。画面と API は同じポートで配信されます。
-DB は既定でそのフォルダの `data/app.db` に作られます。
+DB は既定でそのフォルダの中の `data/app.db`（上の例なら `C:\apps\kanbankun-20261210-09eaa36\data\app.db`）に作られます。
 
 **更新するとき:** サービスを止め、新しい zip を展開して `data` フォルダ（`DB_PATH` を別の場所にしている場合は不要）を新しいフォルダへコピーし、サービスの `AppDirectory` を新しいフォルダに向けて起動します。DB のマイグレーションは起動時に自動で適用されます。
-`DB_PATH` をアプリのフォルダの外（例: `C:\apps\data\app.db`）にしておくと、更新のたびに DB を移さずに済みます。
+フォルダ名はリリースごとに変わるので、既定のままだと DB も新しいフォルダへ移すことになります。`DB_PATH` をアプリのフォルダの外（例: `C:\apps\data\app.db`。バージョンごとのフォルダと並ぶ場所）にしておくと、更新のたびに DB を移さずに済みます。
 
 | 環境変数 | 既定値 | 内容 |
 |---|---|---|
@@ -91,12 +91,14 @@ nssm set KanbanKun AppDirectory "<このフォルダのフルパス>"
 ```
 
 ```powershell
-nssm set KanbanKun AppEnvironmentExtra PORT=3000 DB_PATH=<このフォルダのフルパス>\data\app.db
+nssm set KanbanKun AppEnvironmentExtra PORT=3000 DB_PATH=C:\apps\data\app.db
 ```
 
 ```powershell
 nssm start KanbanKun
 ```
+
+`DB_PATH` のフォルダ（例の `C:\apps\data`）がなければ、起動時に作られます。すでに既定の場所（アプリのフォルダの `data`）で使っていた場合は、サービスを止めてから `app.db` をそこへ移してください。
 
 ### HTTPS について（推奨）
 
@@ -109,7 +111,7 @@ PHP のサイトなどを公開している Apache に、`http://<サーバー�
 1. Node 側は `BASE_PATH=/kanbankun` を付けて、そのマシンの中からだけ受け付けるようにします。
 
 ```powershell
-nssm set KanbanKun AppEnvironmentExtra HOST=127.0.0.1 PORT=3000 BASE_PATH=/kanbankun DB_PATH=<このフォルダのフルパス>\datapp.db
+nssm set KanbanKun AppEnvironmentExtra HOST=127.0.0.1 PORT=3000 BASE_PATH=/kanbankun DB_PATH=C:\apps\data\app.db
 ```
 
 2. `httpd.conf` で `mod_proxy` と `mod_proxy_http` の `LoadModule` の行を有効にし、既存のサイトの設定（`<VirtualHost>` があればその中）に次を足して、Apache を再起動します。
@@ -129,7 +131,7 @@ ProxyPassReverse /kanbankun http://127.0.0.1:3000/kanbankun
 
 サーバー上で取る場合は、次の方法もあります。
 
-アプリを止めていれば、`data/app.db`（と同じ場所の `app.db-wal`）をコピーするだけです。止めずにコピーする場合は、次のコマンドで一貫したコピーが取れます。
+アプリを止めていれば、DB のファイル（既定は `data/app.db`、`DB_PATH` を設定していればその場所）と、同じ場所の `app.db-wal` をコピーするだけです。止めずにコピーする場合は、次のコマンドで一貫したコピーが取れます。
 
 ```powershell
 node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('data/app.db').exec(\"VACUUM INTO 'backup.db'\")"
