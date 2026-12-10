@@ -41,6 +41,7 @@ npm workspaces のモノレポで、すべて TypeScript。
 - **楽観ロック:** `projects`・`milestones`・`tasks` には `version`・`updated_by`・`updated_at` がある。更新は `repo.ts` の `updateVersioned()` を通し、クライアントは読み込んだときの `version` を送る。一致しなければ 409（`code: 'conflict'`）を返す。画面側は `main.tsx` の `MutationCache` がまとめて処理する。保存に失敗したら alert を出し、衝突なら全データを取り直し、保存に成功したら全クエリを無効化する。各画面で個別に無効化を書く必要はない。
 - **Zod 4 の落とし穴:** 更新用スキーマは、デフォルト値なしで項目を1つずつ書く。作成用スキーマから `.partial()` で作ってはいけない。zod 4 は optional の中でも `.default()` を適用するため、送られていない項目がデフォルト値で上書きされてしまう。
 - **日付:** どこでも `'YYYY-MM-DD'` の文字列で扱い、計算は `calendar.ts` が UTC で行う。稼働日は「土日休み」を基本とし、`calendar_overrides` テーブル（`holiday` / `workday`）で上書きする。祝日は内蔵しない。
+- **日付の入力欄:** 画面では `<input type="date">` を直接書かず、`components/DateInput.tsx` を使う（年・月・日を自動で移る。値は同じ `'YYYY-MM-DD'`、未入力・途中なら `''`）。打ち方の決まりは shared の `dateEntry.ts`。
 - **マイグレーション:** `db.ts` の `MIGRATIONS` 配列に追記していく方式で、適用済みの番号は `PRAGMA user_version` に持つ。新しい要素を末尾に足すだけにし、既存の要素は変更しない。マイグレーション中は外部キーを止めている（テーブルを作り直すときに `DROP TABLE` で参照元が消えないように）。適用後に `foreign_key_check` で確かめる。`tasks` にはトリガーがある（`kanban_rank` の割り当て、`completed_at` の記録）。`tasks` を作り直すマイグレーションでは、`DROP TABLE` で消えるのでトリガーも作り直す。
 - **完了日時:** `tasks.completed_at` は、状態が `done` になったときにトリガーが記録し、`done` 以外に戻したら NULL にする。アプリ側で書く必要はない。カンバンは `queryTasks` の `done_since` で、古い完了タスクを隠す。同じように `todo_start_to` で、開始日（なければ期限）が先の未着手タスクを隠す（日付のないタスクと未着手以外は残す）。どちらも期間は画面で選び、ブラウザに保存する。
 - **タスク種別:** `work`（作業）と `wait`（納入待ちなどの待ち）。待ちタスクは `estimate_h` を持たず、進捗率の集計と負荷からは除外する。ただし期限超過には数え、依存関係も設定できる。

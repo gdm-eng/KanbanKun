@@ -19,6 +19,7 @@ import { CategoryChip, Field, fmtDate, fmtH, isSelectingText, Loading, Modal, Pr
 import { StatusNoteEditor } from '../components/StatusNote.tsx';
 import { ExportDialog } from '../components/ExportDialog.tsx';
 import { CategoryHours, GroupStatus, KpiTiles, OverdueTasks, ScheduleDiff, UpcomingMilestones } from '../components/Dashboard.tsx';
+import { DateInput } from '../components/DateInput.tsx';
 
 export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<ProjectSummary[]>('/projects') });
@@ -163,7 +164,7 @@ export function FromTemplateDialog({ onClose }: { onClose: () => void }) {
               <ProjectCategorySelect value={categoryId} onChange={setCategoryId} options={projectCategories.data} />
             </Field>
           </div>
-          <Field label="開始日（休日なら次の稼働日から）"><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
+          <Field label="開始日（休日なら次の稼働日から）"><DateInput value={start} onChange={setStart} required /></Field>
           <p className="text-xs text-slate-500">マイルストーン・タスクの日付は、開始日からの稼働日数で自動で入ります（土日・指定休日を除く）。担当者は作成後に設定してください。</p>
           <div className="flex gap-2">
             <button className="btn btn-primary" disabled={create.isPending}>作成</button>
@@ -233,8 +234,8 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
           </Field>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <Field label="開始日"><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
-          <Field label="終了日"><input className="input" type="date" value={f.end_date} onChange={set('end_date')} min={f.start_date || undefined} /></Field>
+          <Field label="開始日"><DateInput value={f.start_date} onChange={(v) => setF((s) => ({ ...s, start_date: v }))} /></Field>
+          <Field label="終了日"><DateInput value={f.end_date} onChange={(v) => setF((s) => ({ ...s, end_date: v }))} min={f.start_date || undefined} /></Field>
           <Field label="状態">
             <select className="input" value={f.status} onChange={set('status')}>
               {PROJECT_STATUSES.map((s) => <option key={s} value={s}>{PROJECT_STATUS_LABELS[s]}</option>)}

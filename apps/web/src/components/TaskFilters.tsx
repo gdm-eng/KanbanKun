@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { NO_GROUP_LABEL, NO_PROJECT_LABEL, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@kanbankun/shared';
 import { get, useCategories, useGroups, useMe, useUsers } from '../api.ts';
+import { DateInput } from './DateInput.tsx';
 
 /** タスクの絞り込み条件。URL のクエリに持たせるので、絞り込んだ画面をそのままブックマーク・共有できる */
 export function useTaskFilters() {
@@ -60,7 +61,7 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
       )}
       <label className="flex items-center gap-1 text-sm text-slate-600">
         期限
-        <input className="input w-auto" type="date" value={params.get('due_to') ?? ''} onChange={(e) => set('due_to', e.target.value)} />
+        <DateInput className="w-fit" value={params.get('due_to') ?? ''} onChange={(v) => set('due_to', v)} />
         まで
       </label>
       <input className="input w-48" placeholder="タスク名で検索" value={params.get('q') ?? ''} onChange={(e) => set('q', e.target.value)} />

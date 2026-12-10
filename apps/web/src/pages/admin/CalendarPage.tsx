@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { dayOfWeek, eachDay, isWorkday, type CalendarOverride } from '@kanbankun/shared';
 import { api, get, useMe } from '../../api.ts';
 import { Field, Loading } from '../../components/ui.tsx';
+import { DateInput } from '../../components/DateInput.tsx';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -54,8 +55,8 @@ export function CalendarPage() {
             <option value="workday">指定稼働日</option>
           </select>
         </Field>
-        <Field label="日付"><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} required /></Field>
-        <Field label="〜（期間のとき）"><input className="input" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field label="日付"><DateInput value={from} onChange={setFrom} required /></Field>
+        <Field label="〜（期間のとき）"><DateInput value={to} min={from} onChange={setTo} /></Field>
         <Field label="名前（例: 元日、夏季休暇）" className="min-w-40 flex-1"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <button className="btn btn-primary" disabled={add.isPending}>登録</button>
       </form>
@@ -103,7 +104,7 @@ function OverrideRow({ o, taken }: { o: CalendarOverride; taken: (date: string) 
     <tr>
       <td className="td py-1">
         <div className="flex items-center gap-1 whitespace-nowrap">
-          <input className="input w-auto tabular-nums" type="date" defaultValue={o.date} disabled={busy} onBlur={(e) => changeDate(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="日付" />
+          <DateInput className="w-fit" value={o.date} disabled={busy} onBlur={changeDate} aria-label="日付" />
           <span className="text-sm text-slate-500">（{DOW[dayOfWeek(o.date)]}）</span>
         </div>
       </td>

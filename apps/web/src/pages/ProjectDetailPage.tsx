@@ -12,6 +12,7 @@ import { CategoryChip, Field, fmtDate, Loading, Modal, ProgressBar } from '../co
 import { ProjectDialog } from './ProjectsPage.tsx';
 import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
 import { rememberProject } from '../recentProjects.ts';
+import { DateInput } from '../components/DateInput.tsx';
 
 type View = 'list' | 'gantt';
 
@@ -151,7 +152,7 @@ function MilestoneDialog({ projectId, ms, onClose }: { projectId: number; ms?: M
     <Modal title={ms ? 'マイルストーンを編集' : 'マイルストーンを追加'} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Field label="名前"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></Field>
-        <Field label="期限"><input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+        <Field label="期限"><DateInput value={due} onChange={setDue} /></Field>
         <div className="flex gap-2">
           <button className="btn btn-primary" disabled={save.isPending}>保存</button>
           <button type="button" className="btn" onClick={onClose}>キャンセル</button>
@@ -212,7 +213,7 @@ function ApplyTaskSetDialog({ milestone, onClose }: { milestone: Milestone; onCl
             </select>
           </Field>
           <Field label="基準日（最初のタスクの開始日。休日なら次の稼働日）">
-            <input className="input" type="date" value={base} onChange={(e) => setBase(e.target.value)} required />
+            <DateInput value={base} onChange={setBase} required />
           </Field>
           <div className="flex gap-2">
             <button className="btn btn-primary" disabled={apply.isPending}>追加</button>

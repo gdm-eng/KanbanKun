@@ -12,6 +12,7 @@ import {
 } from '@kanbankun/shared';
 import { api, get, useCalendar, useCategories } from '../api.ts';
 import { Field, fmtDate, Loading } from '../components/ui.tsx';
+import { DateInput } from '../components/DateInput.tsx';
 
 type Kind = 'project' | 'task_set';
 type Draft = Omit<TemplateDetail, 'id'>;
@@ -105,7 +106,7 @@ export function StructuredTemplateEditor({ id, kind, onDone }: { id: number | nu
           <span>日程は「{isProject ? 'プロジェクト開始日' : '基準日'}から何稼働日目に始めるか（0＝初日）」と「所要稼働日数」で入れます。</span>
           <label className="ml-auto flex items-center gap-1">
             試しに
-            <input className="input w-auto" type="date" value={previewBase} onChange={(e) => setPreviewBase(e.target.value)} />
+            <DateInput className="w-fit" value={previewBase} onChange={setPreviewBase} />
             に始めると →
           </label>
         </div>

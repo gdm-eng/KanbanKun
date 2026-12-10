@@ -17,6 +17,7 @@ import {
 } from '@kanbankun/shared';
 import { api, dateOrNull, get, numOrNull, useCategories, useTaskTemplates, useUsers } from '../api.ts';
 import { Field, fmtH, Modal } from './ui.tsx';
+import { DateInput } from './DateInput.tsx';
 
 interface Props {
   /** 編集するタスク。なければ新規作成 */
@@ -199,10 +200,10 @@ export function TaskDialog({ task, milestoneId, defaultAssigneeId, defaultStatus
             <input className="input" type="number" min={0} max={100} step={5} value={f.status === 'done' ? '100' : f.progress} onChange={set('progress')} disabled={f.status === 'done'} />
           </Field>
           <Field label="開始日">
-            <input className="input" type="date" value={f.start_date} onChange={set('start_date')} />
+            <DateInput value={f.start_date} onChange={(v) => setF((s) => ({ ...s, start_date: v }))} />
           </Field>
           <Field label="期限">
-            <input className="input" type="date" value={f.due_date} onChange={set('due_date')} min={f.start_date || undefined} />
+            <DateInput value={f.due_date} onChange={(v) => setF((s) => ({ ...s, due_date: v }))} min={f.start_date || undefined} />
           </Field>
           {!isWait && (
             <Field label="予定工数(h)">
@@ -311,7 +312,7 @@ function WorkLogSection({ taskId }: { taskId: number }) {
           add.mutate();
         }}
       >
-        <Field label="日付"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+        <Field label="日付"><DateInput value={date} onChange={setDate} required /></Field>
         <Field label="時間(h)"><input className="input w-24" type="number" min={0} max={24} step={0.25} value={hours} onChange={(e) => setHours(e.target.value)} required /></Field>
         <Field label="メモ" className="min-w-40 flex-1"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <button className="btn" disabled={add.isPending}>自分の実績として記録</button>

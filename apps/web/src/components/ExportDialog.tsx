@@ -4,6 +4,7 @@ import { addDays, todayString, type ProjectSummary } from '@kanbankun/shared';
 import { get, useUsers } from '../api.ts';
 import { apiUrl } from '../basePath.ts';
 import { Field, Modal } from './ui.tsx';
+import { DateInput } from './DateInput.tsx';
 
 /** API の Excel 出力の URL。ブラウザがそのままダウンロードする（認証は画面と同じ） */
 export const exportUrl = (path: string, params: URLSearchParams | Record<string, string>) => {
@@ -48,8 +49,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         <h3 className="mb-2 text-sm font-semibold">実績工数（明細＋担当者×プロジェクトの集計）</h3>
         <p className="mb-2 text-xs text-slate-500">「その他雑務」の時間も含みます。プロジェクトで絞り込んだときは含みません。</p>
         <div className="mb-2 grid grid-cols-2 gap-3">
-          <Field label="期間（から）"><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-          <Field label="期間（まで）"><input className="input" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label="期間（から）"><DateInput value={from} onChange={setFrom} /></Field>
+          <Field label="期間（まで）"><DateInput value={to} min={from} onChange={setTo} /></Field>
           <Field label="担当者">
             <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
               <option value="">全員</option>

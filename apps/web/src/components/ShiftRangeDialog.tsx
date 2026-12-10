@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { planRangeShift, todayString, type CalendarOverrides, type ProjectDetail, type SchedulePlan } from '@kanbankun/shared';
 import { Field, fmtDate, Modal } from './ui.tsx';
+import { DateInput } from './DateInput.tsx';
 
 /** 起点の日以降のタスクを、まとめて何稼働日かずらす。ここでは保存せず、ガントでの確認に進む */
 export function ShiftRangeDialog({
@@ -46,7 +47,7 @@ export function ShiftRangeDialog({
       >
         <div className="grid grid-cols-2 gap-3">
           <Field label="起点の日（この日以降に始まるタスク）">
-            <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} required />
+            <DateInput value={from} onChange={setFrom} required />
           </Field>
           <Field label="ずらす稼働日数">
             <div className="flex gap-2">
