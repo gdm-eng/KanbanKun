@@ -364,11 +364,6 @@ export function KanbanPage() {
           <label className="flex shrink-0 items-center gap-1">
             <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明を表示
           </label>
-          {laneMode === 'person' && (
-            <label className="flex shrink-0 items-center gap-1">
-              <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
-            </label>
-          )}
           <div className="flex shrink-0 items-center gap-2">
             レーン
             <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
@@ -386,7 +381,15 @@ export function KanbanPage() {
         </div>
       </div>
       <TaskFilterBar showStatus={false} />
-      {laneMode === 'person' && <p className="mb-2 text-xs text-slate-500">カードを別の人のレーンへドラッグすると、担当者が変わります</p>}
+      {/* 担当者のときだけの設定は、この行に置く（上の欄に足すと、そこだけ幅が足りずに折り返すため） */}
+      {laneMode === 'person' && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-xs text-slate-500">カードを別の人のレーンへドラッグすると、担当者が変わります</p>
+          <label className="ml-auto flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-slate-600">
+            <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
+          </label>
+        </div>
+      )}
       <Loading q={tasks} />
       {tasks.data && (
         <DndContext
