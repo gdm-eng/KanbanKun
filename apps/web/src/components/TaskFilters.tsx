@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NO_GROUP_LABEL, NO_PROJECT_LABEL, OPEN_TASK_STATUS_QUERY, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@kanbankun/shared';
 import { get, useCategories, useGroups, useMe, useUsers } from '../api.ts';
 import { DateInput } from './DateInput.tsx';
+import { SearchInput } from './SearchInput.tsx';
 
 /** タスクの絞り込み条件。URL のクエリに持たせるので、絞り込んだ画面をそのままブックマーク・共有できる */
 export function useTaskFilters() {
@@ -64,7 +65,7 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
         <DateInput className="w-fit" value={params.get('due_to') ?? ''} onChange={(v) => set('due_to', v)} />
         まで
       </label>
-      <input className="input w-48" placeholder="タスク名で検索" value={params.get('q') ?? ''} onChange={(e) => set('q', e.target.value)} />
+      <SearchInput className="w-48" placeholder="タスク名で検索" value={params.get('q') ?? ''} onChange={(v) => set('q', v)} />
     </div>
   );
 }

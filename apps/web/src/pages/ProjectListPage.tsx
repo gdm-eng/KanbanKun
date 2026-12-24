@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { NO_PROJECT_CATEGORY_LABEL, PROJECT_STATUS_LABELS, PROJECT_STATUSES, todayString, type ProjectStatus, type ProjectSummary } from '@kanbankun/shared';
 import { get, useProjectCategories } from '../api.ts';
 import { CategoryChip, fmtDate, fmtH, isSelectingText, Loading, ProgressBar } from '../components/ui.tsx';
+import { SearchInput } from '../components/SearchInput.tsx';
 import { ScheduleDiff } from '../components/Dashboard.tsx';
 import { FromTemplateDialog, ProjectDialog } from './ProjectsPage.tsx';
 import { StatusNote, StatusNoteDate } from '../components/StatusNote.tsx';
@@ -166,7 +167,7 @@ export function ProjectListPage() {
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-3 print:hidden">
         <h1 className="text-lg font-bold">プロジェクト</h1>
-        <input className="input w-60" placeholder="名前・説明・進捗状況で検索" value={q} onChange={(e) => update('q', e.target.value)} />
+        <SearchInput className="w-60" placeholder="名前・説明・進捗状況で検索" value={q} onChange={(v) => update('q', v)} />
         <select className="input w-auto" value={categoryParam} onChange={(e) => update('category', e.target.value)} aria-label="区分">
           <option value="">全区分</option>
           <option value="none">{NO_PROJECT_CATEGORY_LABEL}</option>
