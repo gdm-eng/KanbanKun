@@ -44,19 +44,15 @@ const COLUMN_STYLE: Record<TaskStatus, string> = {
   done: 'border-t-emerald-500',
 };
 
-/** レーン（横の区切り）。なし / 担当者のグループごと / 担当者ごと */
-type LaneMode = 'none' | 'group' | 'person';
-const LANE_MODE_LABELS: Record<LaneMode, string> = { none: 'なし', group: 'グループ', person: '担当者' };
-const LANE_KEY = 'kanbanLane';
-
+/** レーン（横の区切り）。担当者ごとに1つ */
 interface Lane {
   key: string;
   label: string;
-  /** 担当者のレーンのとき、その人の所属グループ名 */
+  /** その人の所属グループ名と色 */
   sub?: string;
   color?: string;
-  /** 担当者のレーンでは、ここへ動かすと担当者がこの人になる（null は未割当） */
-  assigneeId?: number | null;
+  /** ここへ動かすと、担当者がこの人になる（null は未割当） */
+  assigneeId: number | null;
 }
 
 /** レーンと状態の組み合わせごとの入れ物。キーは `${レーン}|${状態}` */
@@ -68,41 +64,15 @@ const splitContainer = (id: string) => {
 };
 const isContainer = (id: UniqueIdentifier): id is string => typeof id === 'string';
 
-function laneKeyOf(mode: LaneMode, t: TaskRow) {
-  if (mode === 'none') return 'all';
-  if (t.assignee_id === null) return 'u';
-  if (mode === 'person') return `p${t.assignee_id}`;
-  return t.assignee_group_id === null ? 'g0' : `g${t.assignee_group_id}`;
-}
+const laneOf = (t: TaskRow) => (t.assignee_id === null ? 'u' : `p${t.assignee_id}`);
 
 /** レーン・状態ごとに kanban_rank の順で並べたタスク ID */
-function buildColumns(tasks: TaskRow[], lanes: Lane[], laneOf: (t: TaskRow) => string): Columns {
+function buildColumns(tasks: TaskRow[], lanes: Lane[]): Columns {
   const sorted = [...tasks].sort((a, b) => a.kanban_rank - b.kanban_rank || a.id - b.id);
   const cols: Columns = {};
   for (const l of lanes) for (const s of TASK_STATUSES) cols[containerId(l.key, s)] = [];
   for (const t of sorted) cols[containerId(laneOf(t), t.status)]?.push(t.id);
   return cols;
-}
-
-function useLaneMode() {
-  const [mode, setMode] = useState<LaneMode>(() => {
-    try {
-      const v = localStorage.getItem(LANE_KEY);
-      // まだ選んでいなければ、担当者ごとに出す
-      return v === 'none' || v === 'group' ? v : 'person';
-    } catch {
-      return 'person';
-    }
-  });
-  const change = (v: LaneMode) => {
-    setMode(v);
-    try {
-      localStorage.setItem(LANE_KEY, v);
-    } catch {
-      /* 保存できなくても動作に影響しない */
-    }
-  };
-  return [mode, change] as const;
 }
 
 /** オン・オフの表示設定。ブラウザに覚えておく */
@@ -170,8 +140,7 @@ export function KanbanPage() {
   const users = useUsers();
   const groups = useGroups();
   const me = useMe();
-  const [laneMode, setLaneMode] = useLaneMode();
-  // 担当者のレーンで、タスクのない人のレーンも出すか
+  // タスクのない人のレーンも出すか
   const [showEmpty, setShowEmpty] = useStoredFlag('kanbanShowEmptyLanes');
   // カードにタスクの説明を出すか
   const [showDesc, setShowDesc] = useStoredFlag('kanbanShowDescription');
@@ -208,55 +177,42 @@ export function KanbanPage() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const data = tasks.data ?? [];
   const byId = new Map(data.map((t) => [t.id, t]));
-  const laneOf = (t: TaskRow) => laneKeyOf(laneMode, t);
 
-  // ---- レーン（タスクのあるものだけ。グループは並び順、担当者は自分をいちばん上にして、あとはログイン ID の順） ----
+  // ---- レーン（タスクのある人だけ。自分をいちばん上にして、あとはログイン ID の順。未割当は最後） ----
   const groupList = groups.data ?? [];
   const used = new Set(data.map(laneOf));
-  let lanes: Lane[];
-  if (laneMode === 'none') {
-    lanes = [{ key: 'all', label: '' }];
-  } else if (laneMode === 'group') {
-    lanes = [
-      ...groupList.map((g) => ({ key: `g${g.id}`, label: g.name, color: g.color })),
-      { key: 'g0', label: NO_GROUP_LABEL },
-      { key: 'u', label: UNASSIGNED_LABEL },
-    ].filter((l) => used.has(l.key));
-  } else {
-    // タスクのない人も出すときは、絞り込み（担当者・グループ）に合う有効なユーザーを全員出す
-    const fAssignee = params.get('assignee_id') ?? '';
-    const fGroup = params.get('group_id') ?? '';
-    const matchesFilter = (u: User) =>
-      u.active &&
-      (!fAssignee || fAssignee === String(u.id)) &&
-      (!fGroup || (fGroup === 'none' ? u.group_id === null : fGroup === String(u.group_id)));
-    const people = (users.data ?? [])
-      .filter((u) => used.has(`p${u.id}`) || (showEmpty && matchesFilter(u)))
-      .sort((a, b) => Number(b.id === me.data?.id) - Number(a.id === me.data?.id) || compareLoginId(a, b));
-    lanes = people.map((u) => {
+  // タスクのない人も出すときは、絞り込み（担当者・グループ）に合う有効なユーザーを全員出す
+  const fAssignee = params.get('assignee_id') ?? '';
+  const fGroup = params.get('group_id') ?? '';
+  const matchesFilter = (u: User) =>
+    u.active &&
+    (!fAssignee || fAssignee === String(u.id)) &&
+    (!fGroup || (fGroup === 'none' ? u.group_id === null : fGroup === String(u.group_id)));
+  const lanes: Lane[] = (users.data ?? [])
+    .filter((u) => used.has(`p${u.id}`) || (showEmpty && matchesFilter(u)))
+    .sort((a, b) => Number(b.id === me.data?.id) - Number(a.id === me.data?.id) || compareLoginId(a, b))
+    .map((u) => {
       const g = groupList.find((x) => x.id === u.group_id);
       return { key: `p${u.id}`, label: u.name, sub: g?.name ?? NO_GROUP_LABEL, color: g?.color, assigneeId: u.id };
     });
-    const unassignedMatches = (!fAssignee || fAssignee === 'none') && (!fGroup || fGroup === 'none');
-    if (used.has('u') || (showEmpty && unassignedMatches)) lanes.push({ key: 'u', label: UNASSIGNED_LABEL, assigneeId: null });
-  }
+  const unassignedMatches = (!fAssignee || fAssignee === 'none') && (!fGroup || fGroup === 'none');
+  if (used.has('u') || (showEmpty && unassignedMatches)) lanes.push({ key: 'u', label: UNASSIGNED_LABEL, assigneeId: null });
   const laneByKey = new Map(lanes.map((l) => [l.key, l]));
 
-  const cols = dragCols ?? buildColumns(data, lanes, laneOf);
+  const cols = dragCols ?? buildColumns(data, lanes);
   const containerOf = (c: Columns, id: UniqueIdentifier) => (isContainer(id) ? id : Object.keys(c).find((k) => c[k]!.includes(id as number)));
 
   const onDragStart = (e: DragStartEvent) => {
     setActiveId(e.active.id as number);
-    setDragCols(buildColumns(data, lanes, laneOf));
+    setDragCols(buildColumns(data, lanes));
   };
 
-  // 別の入れ物の上に来たら、その場所へ仮に移す。レーンをまたげるのは担当者のレーンだけ（担当者が変わる）
+  // 別の入れ物の上に来たら、その場所へ仮に移す。レーンをまたぐと担当者が変わる
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over || !dragCols) return;
     const from = containerOf(dragCols, active.id);
     const to = containerOf(dragCols, over.id);
     if (!from || !to || from === to) return;
-    if (laneMode !== 'person' && splitContainer(from).lane !== splitContainer(to).lane) return;
     const id = active.id as number;
     const target = dragCols[to]!;
     const overIndex = isContainer(over.id) ? target.length : target.indexOf(over.id as number);
@@ -287,14 +243,14 @@ export function KanbanPage() {
     const prevId = list[i - 1];
     const nextId = list[i + 1];
     const fromLane = laneOf(t);
-    const original = buildColumns(data, lanes, laneOf)[containerId(fromLane, t.status)] ?? [];
+    const original = buildColumns(data, lanes)[containerId(fromLane, t.status)] ?? [];
     const j = original.indexOf(t.id);
     // 元の場所と同じなら何もしない
     if (lane === fromLane && status === t.status && original[j - 1] === prevId && original[j + 1] === nextId) return;
     let assignee: MoveVars['assignee'];
     if (lane !== fromLane) {
       const l = laneByKey.get(lane);
-      if (!l || l.assigneeId === undefined) return;
+      if (!l) return;
       const u = users.data?.find((x) => x.id === l.assigneeId);
       assignee = { id: l.assigneeId, name: u?.name ?? null, group_id: u?.group_id ?? null };
     }
@@ -317,7 +273,7 @@ export function KanbanPage() {
       return n;
     });
 
-  const renderColumns = (lane: Lane, withTitle: boolean) => (
+  const renderColumns = (lane: Lane) => (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
       {TASK_STATUSES.map((s) => {
         const id = containerId(lane.key, s);
@@ -326,11 +282,8 @@ export function KanbanPage() {
           <Column
             key={s}
             id={id}
-            status={s}
-            count={ids.length}
             ids={ids}
-            withTitle={withTitle}
-            onAdd={() => setCreating({ status: s, ...(lane.assigneeId !== undefined ? { assigneeId: lane.assigneeId } : {}) })}
+            onAdd={() => setCreating({ status: s, assigneeId: lane.assigneeId })}
           >
             {ids.map((tid) => {
               const t = byId.get(tid)!;
@@ -366,7 +319,7 @@ export function KanbanPage() {
             </select>
           </label>
           <div className="flex shrink-0 items-center gap-2">
-            カード
+            カードに表示：
             <label className="flex items-center gap-1" title="タスクの説明をカードに表示します">
               <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明
             </label>
@@ -374,32 +327,15 @@ export function KanbanPage() {
               <input type="checkbox" checked={showNote} onChange={(e) => setShowNote(e.target.checked)} /> 実績メモ
             </label>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            レーン
-            <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
-              {(Object.keys(LANE_MODE_LABELS) as LaneMode[]).map((m) => (
-                <button
-                  key={m}
-                  className={`px-3 py-1 text-sm ${laneMode === m ? 'bg-slate-700 text-white' : 'bg-white hover:bg-slate-100'}`}
-                  onClick={() => setLaneMode(m)}
-                >
-                  {LANE_MODE_LABELS[m]}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
       <TaskFilterBar showStatus={false} />
-      {/* 担当者のときだけの設定は、この行に置く（上の欄に足すと、そこだけ幅が足りずに折り返すため） */}
-      {laneMode === 'person' && (
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <p className="text-xs text-slate-500">カードを別の人のレーンへドラッグすると、担当者が変わります</p>
-          <label className="ml-auto flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-slate-600">
-            <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
-          </label>
-        </div>
-      )}
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-xs text-slate-500">カードを別の人のレーンへドラッグすると、担当者が変わります</p>
+        <label className="ml-auto flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-slate-600">
+          <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /> タスクのない人も表示
+        </label>
+      </div>
       <Loading q={tasks} />
       {tasks.data && (
         <DndContext
@@ -413,40 +349,34 @@ export function KanbanPage() {
             setDragCols(null);
           }}
         >
-          {laneMode === 'none' ? (
-            renderColumns(lanes[0]!, true)
-          ) : (
-            <>
-              {/* 状態の見出し（全レーン共通） */}
-              <div className="sticky top-0 z-10 mb-2 grid grid-cols-1 gap-3 bg-slate-50 py-1 md:grid-cols-5">
-                {TASK_STATUSES.map((s) => (
-                  <div key={s} className={`flex items-center justify-between rounded-md border-t-4 bg-slate-100 px-3 py-1 ${COLUMN_STYLE[s]}`}>
-                    <span className="text-sm font-semibold">{TASK_STATUS_LABELS[s]}</span>
-                    <span className="text-xs text-slate-500">{data.filter((t) => t.status === s).length}</span>
-                  </div>
-                ))}
+          {/* 状態の見出し（全レーン共通） */}
+          <div className="sticky top-0 z-10 mb-2 grid grid-cols-1 gap-3 bg-slate-50 py-1 md:grid-cols-5">
+            {TASK_STATUSES.map((s) => (
+              <div key={s} className={`flex items-center justify-between rounded-md border-t-4 bg-slate-100 px-3 py-1 ${COLUMN_STYLE[s]}`}>
+                <span className="text-sm font-semibold">{TASK_STATUS_LABELS[s]}</span>
+                <span className="text-xs text-slate-500">{data.filter((t) => t.status === s).length}</span>
               </div>
-              <div className="space-y-3">
-                {lanes.map((l) => {
-                  const count = TASK_STATUSES.reduce((n, s) => n + (cols[containerId(l.key, s)]?.length ?? 0), 0);
-                  const isCollapsed = collapsed.has(l.key);
-                  return (
-                    <section key={l.key} className="rounded-lg border border-slate-200 bg-white p-2">
-                      <button className="mb-2 flex w-full items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
-                        <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
-                        <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
-                        <span className="font-semibold">{l.label}</span>
-                        {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
-                        <span className="text-xs text-slate-500">{count}件</span>
-                      </button>
-                      {!isCollapsed && renderColumns(l, false)}
-                    </section>
-                  );
-                })}
-                {lanes.length === 0 && <p className="p-3 text-sm text-slate-400">表示するタスクがありません</p>}
-              </div>
-            </>
-          )}
+            ))}
+          </div>
+          <div className="space-y-3">
+            {lanes.map((l) => {
+              const count = TASK_STATUSES.reduce((n, s) => n + (cols[containerId(l.key, s)]?.length ?? 0), 0);
+              const isCollapsed = collapsed.has(l.key);
+              return (
+                <section key={l.key} className="rounded-lg border border-slate-200 bg-white p-2">
+                  <button className="mb-2 flex w-full items-center gap-2 px-1 text-left" onClick={() => toggle(l.key)}>
+                    <span className="w-4 text-slate-500">{isCollapsed ? '▸' : '▾'}</span>
+                    <span className="inline-block h-3 w-3 rounded-full" style={{ background: l.color ?? '#cbd5e1' }} />
+                    <span className="font-semibold">{l.label}</span>
+                    {l.sub && <span className="text-xs text-slate-500">{l.sub}</span>}
+                    <span className="text-xs text-slate-500">{count}件</span>
+                  </button>
+                  {!isCollapsed && renderColumns(l)}
+                </section>
+              );
+            })}
+            {lanes.length === 0 && <p className="p-3 text-sm text-slate-400">表示するタスクがありません</p>}
+          </div>
           <DragOverlay>{active && <CardBody t={active} overdue={isOverdue(active, today)} showDesc={showDesc} showNote={showNote} className="cursor-grabbing shadow-lg" />}</DragOverlay>
         </DndContext>
       )}
@@ -458,18 +388,12 @@ export function KanbanPage() {
 
 function Column({
   id,
-  status,
-  count,
   ids,
-  withTitle,
   onAdd,
   children,
 }: {
   id: string;
-  status: TaskStatus;
-  count: number;
   ids: number[];
-  withTitle: boolean;
   /** この列（状態・担当者）でタスクを追加する */
   onAdd: () => void;
   children: ReactNode;
@@ -478,14 +402,8 @@ function Column({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-lg bg-slate-100 p-2 ${withTitle ? `min-h-60 border-t-4 ${COLUMN_STYLE[status]}` : 'min-h-16'} ${isOver ? 'ring-2 ring-blue-400' : ''}`}
+      className={`min-h-16 rounded-lg bg-slate-100 p-2 ${isOver ? 'ring-2 ring-blue-400' : ''}`}
     >
-      {withTitle && (
-        <div className="mb-2 flex items-center justify-between px-1">
-          <span className="text-sm font-semibold">{TASK_STATUS_LABELS[status]}</span>
-          <span className="text-xs text-slate-500">{count}</span>
-        </div>
-      )}
       <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
         <div className="min-h-10 space-y-2">{children}</div>
       </SortableContext>
