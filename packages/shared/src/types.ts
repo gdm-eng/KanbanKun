@@ -194,6 +194,9 @@ export interface WorkLog {
   note: string;
 }
 
+/** タスクごとの、自分が最後に書いたメモ（実績入力の「前回」） */
+export type LastWorkNote = Pick<WorkLog, 'task_id' | 'work_date' | 'note'>;
+
 /** その他雑務の時間（人×日で1行。タスクには結び付かない） */
 export interface MiscLog {
   user_id: number;

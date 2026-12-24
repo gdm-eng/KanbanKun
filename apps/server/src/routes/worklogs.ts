@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { miscLogUpsertSchema, workLogUpsertSchema, type MiscLog, type WorkLog, type WorkloadActuals } from '@kanbankun/shared';
+import { miscLogUpsertSchema, workLogNoteSchema, workLogUpsertSchema, type LastWorkNote, type MiscLog, type WorkLog, type WorkloadActuals } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, run, type DB } from '../db.ts';
-import { notFound, parse } from '../errors.ts';
+import { HttpError, notFound, parse } from '../errors.ts';
 
 const SELECT = `SELECT w.*, u.name AS user_name, t.name AS task_name, t.status AS task_status, t.progress AS task_progress, t.version AS task_version, p.id AS project_id, p.name AS project_name
   FROM work_logs w
@@ -66,6 +66,34 @@ export function workLogRoutes(db: DB) {
       get<WorkLog>(db, `${SELECT} WHERE w.task_id = ? AND w.user_id = ? AND w.work_date = ?`, input.task_id, userId, input.work_date),
     );
   });
+
+  /** 自分の実績のメモだけを書き換える。時間を入れていない日には書けない */
+  app.put('/worklogs/note', async (c) => {
+    const { task_id, work_date, note } = parse(workLogNoteSchema, await c.req.json());
+    const r = run(
+      db,
+      "UPDATE work_logs SET note = ?, updated_at = datetime('now','localtime') WHERE task_id = ? AND user_id = ? AND work_date = ?",
+      note,
+      task_id,
+      c.get('user').id,
+      work_date,
+    );
+    if (r.changes === 0) throw new HttpError(400, { error: '先に、その日の時間を入れてください', code: 'validation' });
+    return c.body(null, 204);
+  });
+
+  /** タスクごとの、自分が ?before= より前の日に書いた最後のメモ */
+  app.get('/worklogs/last-notes', (c) =>
+    c.json(
+      // SQLite では、MAX() と一緒に選んだ列はその最大の行の値になる
+      all<LastWorkNote>(
+        db,
+        "SELECT task_id, MAX(work_date) AS work_date, note FROM work_logs WHERE user_id = ? AND work_date < ? AND note <> '' GROUP BY task_id",
+        c.get('user').id,
+        c.req.query('before') ?? '9999-12-31',
+      ),
+    ),
+  );
 
   /** 負荷画面用の全員の実績。?from=&to=&project_id=&category_id=（none で区分なし）。絞り込んだら、どちらにも属さないその他雑務は外す */
   app.get('/workload/actuals', (c) => {

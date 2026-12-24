@@ -176,6 +176,9 @@ export const workLogUpsertSchema = z.object({
   note: z.string().max(1000).optional(),
 });
 
+/** 自分の実績のメモだけを書き換える（時間は変えない）。空文字ならメモを消す */
+export const workLogNoteSchema = z.object({ task_id: z.number().int(), work_date: date, note: z.string().trim().max(1000) });
+
 /** 自分のその他雑務の時間。hours=0 なら削除 */
 export const miscLogUpsertSchema = z.object({ work_date: date, hours: z.number().min(0).max(24) });
 
