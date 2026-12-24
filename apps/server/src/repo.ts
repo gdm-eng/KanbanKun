@@ -61,7 +61,8 @@ export const TASK_SELECT = `
  * project_id（none でプロジェクトなし）, assignee_id（none で未割当）, status（カンマ区切り）, category_id（none で未設定）,
  * kind, due_to（この日以前が期限）, q（名前の部分一致）, include_closed=1（完了プロジェクトも含める）,
  * done_since（完了タスクはこの日以降に完了したものだけ）,
- * todo_start_to（未着手のタスクは、開始日（なければ期限）がこの日以前のものだけ。どちらもなければ残す）
+ * todo_start_to（未着手のタスクは、開始日（なければ期限）がこの日以前のものだけ。どちらもなければ残す）,
+ * with_note=1（最後に書かれた実績メモを last_note などに入れる）
  */
 export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskRow[] {
   const where: string[] = [];
@@ -115,21 +116,32 @@ export function queryTasks(db: DB, q: Record<string, string | undefined>): TaskR
     where.push("t.name LIKE ? ESCAPE '\\'");
     params.push(`%${q.q.replace(/[\\%_]/g, (s) => '\\' + s)}%`);
   }
-  const sql = `${TASK_ROW_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+  const sql = `${q.with_note === '1' ? TASK_ROW_WITH_NOTE_SELECT : TASK_ROW_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY t.due_date IS NULL, t.due_date, p.id, m.sort_order, t.sort_order, t.id`;
   return all<TaskRow>(db, sql, ...params);
 }
 
-export const TASK_ROW_SELECT = `
+const taskRowSelect = (columns = '', joins = '') => `
   SELECT t.*,
     COALESCE((SELECT SUM(w.hours) FROM work_logs w WHERE w.task_id = t.id), 0) AS actual_h,
     uu.name AS updated_by_name,
     m.project_id, m.name AS milestone_name, p.name AS project_name,
-    a.name AS assignee_name, a.group_id AS assignee_group_id, c.name AS category_name, c.color AS category_color
+    a.name AS assignee_name, a.group_id AS assignee_group_id, c.name AS category_name, c.color AS category_color${columns}
   FROM tasks t
   LEFT JOIN milestones m ON m.id = t.milestone_id
   LEFT JOIN projects p ON p.id = m.project_id
   LEFT JOIN users a ON a.id = t.assignee_id
   LEFT JOIN categories c ON c.id = t.category_id
   LEFT JOIN users uu ON uu.id = t.updated_by
+  ${joins}
 `;
+
+export const TASK_ROW_SELECT = taskRowSelect();
+
+/** 最後に書かれた実績メモつき。同じ日に何人かが書いていたら、あとから保存したほう */
+const TASK_ROW_WITH_NOTE_SELECT = taskRowSelect(
+  ', ln.note AS last_note, ln.work_date AS last_note_date, ln.user_id AS last_note_user_id, lu.name AS last_note_user_name',
+  `LEFT JOIN work_logs ln ON ln.id = (
+    SELECT w.id FROM work_logs w WHERE w.task_id = t.id AND w.note <> '' ORDER BY w.work_date DESC, w.updated_at DESC, w.id DESC LIMIT 1)
+  LEFT JOIN users lu ON lu.id = ln.user_id`,
+);

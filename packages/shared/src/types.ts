@@ -119,6 +119,11 @@ export interface TaskRow extends Task {
   assignee_group_id: number | null;
   category_name: string | null;
   category_color: string | null;
+  /** 最後に書かれた実績メモ（だれが書いたものでも）。with_note=1 で取ったときだけ入る。メモがなければ null */
+  last_note?: string | null;
+  last_note_date?: string | null;
+  last_note_user_id?: number | null;
+  last_note_user_name?: string | null;
 }
 
 export interface MilestoneWithTasks extends Milestone {

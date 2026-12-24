@@ -160,6 +160,7 @@ export function KanbanPage() {
   // カンバンでは状態の絞り込みは使わない（列そのものが状態）
   const q = new URLSearchParams(params);
   q.delete('status');
+  q.set('with_note', '1');
   // 完了列には、完了から doneDays 日以内のものだけ出す
   if (doneDays > 0) q.set('done_since', addDays(todayString(), -doneDays));
   // 未着手列には、開始日（なければ期限）が todoDays 日先までのものだけ出す（日付のないタスクは出す）
@@ -174,6 +175,8 @@ export function KanbanPage() {
   const [showEmpty, setShowEmpty] = useStoredFlag('kanbanShowEmptyLanes');
   // カードにタスクの説明を出すか
   const [showDesc, setShowDesc] = useStoredFlag('kanbanShowDescription');
+  // カードに最後の実績メモを出すか
+  const [showNote, setShowNote] = useStoredFlag('kanbanShowNote');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TaskRow | null>(null);
   // 新規作成ダイアログ。担当者のレーンから開いたときは、その人を担当者の初期値にする
@@ -331,7 +334,7 @@ export function KanbanPage() {
           >
             {ids.map((tid) => {
               const t = byId.get(tid)!;
-              return <Card key={tid} t={t} overdue={isOverdue(t, today)} showDesc={showDesc} onOpen={() => setEditing(t)} />;
+              return <Card key={tid} t={t} overdue={isOverdue(t, today)} showDesc={showDesc} showNote={showNote} onOpen={() => setEditing(t)} />;
             })}
           </Column>
         );
@@ -350,7 +353,7 @@ export function KanbanPage() {
             未着手のタスク
             <select className="input w-auto py-0.5" value={todoDays} onChange={(e) => setTodoDays(Number(e.target.value))}>
               {DAYS_OPTIONS.map((d) => (
-                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `開始が${d}日以内を表示`}</option>
+                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `開始が${d}日以内`}</option>
               ))}
             </select>
           </label>
@@ -358,13 +361,19 @@ export function KanbanPage() {
             完了したタスク
             <select className="input w-auto py-0.5" value={doneDays} onChange={(e) => setDoneDays(Number(e.target.value))}>
               {DAYS_OPTIONS.map((d) => (
-                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `${d}日以内を表示`}</option>
+                <option key={d} value={d}>{d === 0 ? 'すべて表示' : `${d}日以内`}</option>
               ))}
             </select>
           </label>
-          <label className="flex shrink-0 items-center gap-1">
-            <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明を表示
-          </label>
+          <div className="flex shrink-0 items-center gap-2">
+            カード
+            <label className="flex items-center gap-1" title="タスクの説明をカードに表示します">
+              <input type="checkbox" checked={showDesc} onChange={(e) => setShowDesc(e.target.checked)} /> 説明
+            </label>
+            <label className="flex items-center gap-1" title="最後に書かれた実績のメモをカードに表示します">
+              <input type="checkbox" checked={showNote} onChange={(e) => setShowNote(e.target.checked)} /> 実績メモ
+            </label>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             レーン
             <div className="inline-flex overflow-hidden rounded-md border border-slate-300">
@@ -438,7 +447,7 @@ export function KanbanPage() {
               </div>
             </>
           )}
-          <DragOverlay>{active && <CardBody t={active} overdue={isOverdue(active, today)} showDesc={showDesc} className="cursor-grabbing shadow-lg" />}</DragOverlay>
+          <DragOverlay>{active && <CardBody t={active} overdue={isOverdue(active, today)} showDesc={showDesc} showNote={showNote} className="cursor-grabbing shadow-lg" />}</DragOverlay>
         </DndContext>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
@@ -490,17 +499,19 @@ function Column({
   );
 }
 
-function Card({ t, overdue, showDesc, onOpen }: { t: TaskRow; overdue: boolean; showDesc: boolean; onOpen: () => void }) {
+function Card({ t, overdue, showDesc, showNote, onOpen }: { t: TaskRow; overdue: boolean; showDesc: boolean; showNote: boolean; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: t.id });
   const style = { transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined, transition };
   return (
     <div ref={setNodeRef} style={style} {...listeners} {...attributes} onClick={onOpen}>
-      <CardBody t={t} overdue={overdue} showDesc={showDesc} className={`cursor-grab ${isDragging ? 'opacity-40' : ''}`} />
+      <CardBody t={t} overdue={overdue} showDesc={showDesc} showNote={showNote} className={`cursor-grab ${isDragging ? 'opacity-40' : ''}`} />
     </div>
   );
 }
 
-function CardBody({ t, overdue, showDesc, className = '' }: { t: TaskRow; overdue: boolean; showDesc: boolean; className?: string }) {
+function CardBody({ t, overdue, showDesc, showNote, className = '' }: { t: TaskRow; overdue: boolean; showDesc: boolean; showNote: boolean; className?: string }) {
+  // だれのメモかは、担当者と違う人が書いたときだけ出す
+  const noteBy = t.last_note_user_id !== t.assignee_id ? t.last_note_user_name : null;
   return (
     <div
       className={`rounded-md bg-white p-2 text-sm shadow-sm ${t.kind === 'wait' ? 'border border-dashed border-slate-400' : 'border border-slate-200'} ${className}`}
@@ -510,6 +521,13 @@ function CardBody({ t, overdue, showDesc, className = '' }: { t: TaskRow; overdu
       {/* 説明は3行まで（全文はカードを開いて見る） */}
       {showDesc && t.description.trim() && (
         <p className="mb-1.5 line-clamp-3 whitespace-pre-line text-xs text-slate-600" title={t.description}>{t.description}</p>
+      )}
+      {/* 最後の実績メモも3行まで。ほかのメモはカードを開いて見る */}
+      {showNote && t.last_note && (
+        <p className="mb-1.5 line-clamp-3 break-words border-l-2 border-blue-400 pl-1.5 text-xs text-slate-700" title={`${t.last_note_date} ${t.last_note_user_name}\n${t.last_note}`}>
+          <span className="mr-1 text-slate-500 tabular-nums">{fmtDate(t.last_note_date)}{noteBy && ` ${noteBy}`}</span>
+          {t.last_note}
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
         <span>{t.assignee_name ?? '未割当'}</span>

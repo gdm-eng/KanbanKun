@@ -51,4 +51,18 @@ describe('実績のメモ', () => {
       { task_id: b.id, work_date: '2026-12-01', note: 'Bのメモ' },
     ]);
   });
+
+  it('タスク一覧は with_note=1 のとき、だれのものでも最後のメモを付ける', async () => {
+    const a = (await call('POST', '/tasks', { name: 'A' })).body;
+    await call('POST', '/tasks', { name: 'メモなし' });
+    const log = (work_date: string, note: string, login?: string) => call('PUT', '/worklogs', { task_id: a.id, work_date, hours: 1, note }, login);
+    await log('2026-12-23', '太郎のメモ', 'taro:taropass');
+    await log('2026-12-22', '管理者のメモ');
+    await log('2026-12-24', '');
+    const rows = (await call('GET', '/tasks?with_note=1')).body;
+    expect(rows).toHaveLength(2); // メモが何件あっても、タスクは1行
+    expect(rows.find((t: { id: number }) => t.id === a.id)).toMatchObject({ last_note: '太郎のメモ', last_note_date: '2026-12-23', last_note_user_name: '太郎', actual_h: 3 });
+    expect(rows.find((t: { id: number }) => t.id !== a.id).last_note).toBeNull();
+    expect((await call('GET', '/tasks')).body[0]).not.toHaveProperty('last_note');
+  });
 });
