@@ -3,14 +3,17 @@ import { z } from 'zod';
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日付は YYYY-MM-DD 形式');
 const optDate = date.nullable().optional();
 
-export const TASK_STATUSES = ['todo', 'doing', 'hold', 'done'] as const;
+export const TASK_STATUSES = ['todo', 'stalled', 'doing', 'hold', 'done'] as const;
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: '未着手',
+  stalled: '停滞中',
   doing: '進行中',
-  hold: '保留',
+  hold: '待ち',
   done: '完了',
 };
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+/** 「未完了」で絞り込むときの status の値（完了以外のすべて） */
+export const OPEN_TASK_STATUS_QUERY = TASK_STATUSES.filter((s) => s !== 'done').join(',');
 
 export const PROJECT_STATUSES = ['active', 'on_hold', 'closed'] as const;
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {

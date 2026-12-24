@@ -58,6 +58,16 @@ describe('ダッシュボード', () => {
     expect(d.overdue_tasks.map((t: { name: string }) => t.name).sort()).toEqual(['納入待ち', '遅れタスク']);
     expect(d.week_actual_h).toBe(3);
   });
+
+  it('待ち・停滞中のタスクも、期限を過ぎていれば出す。完了は出さない', async () => {
+    const add = (name: string, status: string) => call('POST', '/api/tasks', { name, status, due_date: addDays(today, -1) });
+    expect((await add('待ち中', 'hold')).status).toBe(201);
+    expect((await add('停滞', 'stalled')).status).toBe(201);
+    await add('済み', 'done');
+    const names = (await call('GET', '/api/dashboard')).body.overdue_tasks.map((t: { name: string }) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['待ち中', '停滞']));
+    expect(names).not.toContain('済み');
+  });
 });
 
 describe('ガントの実績ヒートマップ', () => {

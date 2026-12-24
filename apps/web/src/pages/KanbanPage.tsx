@@ -40,6 +40,7 @@ const COLUMN_STYLE: Record<TaskStatus, string> = {
   todo: 'border-t-slate-400',
   doing: 'border-t-blue-500',
   hold: 'border-t-amber-500',
+  stalled: 'border-t-violet-500',
   done: 'border-t-emerald-500',
 };
 
@@ -314,7 +315,7 @@ export function KanbanPage() {
     });
 
   const renderColumns = (lane: Lane, withTitle: boolean) => (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
       {TASK_STATUSES.map((s) => {
         const id = containerId(lane.key, s);
         const ids = cols[id] ?? [];
@@ -408,7 +409,7 @@ export function KanbanPage() {
           ) : (
             <>
               {/* 状態の見出し（全レーン共通） */}
-              <div className="sticky top-0 z-10 mb-2 grid grid-cols-1 gap-3 bg-slate-50 py-1 md:grid-cols-4">
+              <div className="sticky top-0 z-10 mb-2 grid grid-cols-1 gap-3 bg-slate-50 py-1 md:grid-cols-5">
                 {TASK_STATUSES.map((s) => (
                   <div key={s} className={`flex items-center justify-between rounded-md border-t-4 bg-slate-100 px-3 py-1 ${COLUMN_STYLE[s]}`}>
                     <span className="text-sm font-semibold">{TASK_STATUS_LABELS[s]}</span>

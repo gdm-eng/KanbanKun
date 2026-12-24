@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { addDays, addMonths, MISC_LABEL, NO_PROJECT_LABEL, todayString, type CategoryHours as CategoryHoursData, type DashboardData, type ProjectSummary } from '@kanbankun/shared';
+import { addDays, addMonths, MISC_LABEL, NO_PROJECT_LABEL, OPEN_TASK_STATUS_QUERY, todayString, type CategoryHours as CategoryHoursData, type DashboardData, type ProjectSummary } from '@kanbankun/shared';
 import { get } from '../api.ts';
 import { CategoryChip, fmtDate, fmtH, Loading, WaitBadge } from './ui.tsx';
 
@@ -286,7 +286,7 @@ export function OverdueTasks({ data }: { data: DashboardData }) {
         {data.overdue_tasks.length === 0 && <li className="py-1.5 text-sm text-slate-400">ありません</li>}
       </ul>
       {data.overdue_tasks.length > 15 && (
-        <Link className="mt-2 inline-block text-sm text-blue-700 hover:underline" to="/tasks?status=todo,doing,hold">
+        <Link className="mt-2 inline-block text-sm text-blue-700 hover:underline" to={`/tasks?status=${OPEN_TASK_STATUS_QUERY}`}>
           ほか {data.overdue_tasks.length - 15}件をタスク一覧で見る
         </Link>
       )}

@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { NO_GROUP_LABEL, NO_PROJECT_LABEL, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@kanbankun/shared';
+import { NO_GROUP_LABEL, NO_PROJECT_LABEL, OPEN_TASK_STATUS_QUERY, TASK_KIND_LABELS, TASK_STATUS_LABELS, TASK_STATUSES, type ProjectSummary } from '@kanbankun/shared';
 import { get, useCategories, useGroups, useMe, useUsers } from '../api.ts';
 import { DateInput } from './DateInput.tsx';
 
@@ -55,7 +55,7 @@ export function TaskFilterBar({ showStatus = true }: { showStatus?: boolean }) {
       {showStatus && (
         <select className="input w-auto" value={params.get('status') ?? ''} onChange={(e) => set('status', e.target.value)}>
           <option value="">全状態</option>
-          <option value="todo,doing,hold">未完了</option>
+          <option value={OPEN_TASK_STATUS_QUERY}>未完了</option>
           {TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_LABELS[s]}</option>)}
         </select>
       )}

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, spreadEstimate, startOfWeek, UNASSIGNED_LABEL, type CategoryHours, type DashboardData, type DashboardGroup } from '@kanbankun/shared';
+import { addDays, eachDay, isOverdue, isWorkday, NO_GROUP_LABEL, OPEN_TASK_STATUS_QUERY, spreadEstimate, startOfWeek, UNASSIGNED_LABEL, type CategoryHours, type DashboardData, type DashboardGroup } from '@kanbankun/shared';
 import type { AuthEnv } from '../auth.ts';
 import { all, get, type DB } from '../db.ts';
 import { calendarOverrides, queryTasks, today } from '../repo.ts';
@@ -71,7 +71,7 @@ export function dashboardRoutes(db: DB) {
     const overdue = queryTasks(db, {
       ...(projectId ? { project_id: projectId } : {}),
       ...(groupId ? { group_id: groupId } : {}),
-      status: 'todo,doing,hold',
+      status: OPEN_TASK_STATUS_QUERY,
       due_to: addDays(now, -1),
     });
 
